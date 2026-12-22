@@ -149,6 +149,7 @@ try {
   allPicks.Danya = await mineTitles(host);
   for (let i = 0; i < 3; i++) allPicks[names[i]] = await mineTitles(players[i]);
   const ownerOf = new Map(Object.entries(allPicks).flatMap(([o, ts]) => ts.map((t) => [t, o])));
+  if (ownerOf.size !== 12) console.log(JSON.stringify(allPicks));
   assert.equal(ownerOf.size, 12, '12 unique songs');
 
   // No database access on the live project: map picks to song IDs via the mock catalogue.
