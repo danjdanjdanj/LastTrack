@@ -2,7 +2,7 @@
 
 ## 1. Shape of the product
 
-1. **Host:** the only person with the iPhone app. Sets songs per player (3, 4 or 5), shares a QR code, picks their own songs, watches the lobby (for example "Danya 5/5, Tim 4/5"), presses **GO!** and plays everything through their Apple Music.
+1. **Host:** the only person with the iPhone app. Sets songs per player (3, 4 or 5), then categories (default: none), shares a QR code, picks their own songs, watches the lobby (for example "Danya 5/5, Tim 4/5"), presses **GO!** and plays everything through their Apple Music.
 2. **Players:** scan the QR code and use a web page. No app and no account. They pick songs secretly, then follow the live dashboard, reveals and result on the same page.
 3. **Backend:** Supabase (Postgres, anonymous sign-in, Realtime, one Edge Function for Apple Music search).
 
@@ -36,6 +36,14 @@
 | Recovery | `host_play` is idempotent and returns the current track and elapsed time. Pages re-fetch on reconnect, when brought back on screen and every 10s |
 | Unplayable songs | Search only offers songs playable in the AU catalogue, so players replace before GO. If one still fails mid-game: retry, then the host marks it unplayable (revealed, counts as played, order unchanged). Approved |
 
+**Categories (optional song rules):**
+1. Creating a game asks for songs per player, then categories. The default is **No categories**.
+2. Presets: the family's three (sung by an artist who died this year; a cover version; released the year you were born) plus suggestions (Aussie artist, one-hit wonder, movie or TV soundtrack, Christmas song, released this year). Hosts can add their own. Each is required or optional; at most 8.
+3. Players tag each of their songs with the categories it covers. One song can cover several. A player shows as done (for example "5/5 ✓") only when every required category is covered; GO needs everyone done.
+4. Tags are private like the songs and are revealed with each song, because a "year you were born" tag would hint at the owner.
+
+**Countdown:** songs are numbered like a radio countdown. The first song played is #N and the last (the winner's) is Number 1.
+
 **Conventions:**
 1. "Tracks left" includes the track currently playing.
 2. Missing durations use the average of known durations, and time left shows "≈".
@@ -66,5 +74,5 @@
 ## 7. Known limitations
 
 1. Song metadata comes from the player's browser. A tampered page could mislabel only its own song. The order and the owners are unaffected.
-2. Rooms and all their data are deleted 48 hours after creation (hourly pg_cron job).
+2. Finished games and all their data are deleted 48 hours after the last song; games still collecting picks are kept up to 30 days (hourly pg_cron job).
 3. Up to 16 players per room.

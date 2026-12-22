@@ -32,6 +32,19 @@ const ui = {
   completing: false,
 };
 
+// Category presets offered when creating a game. The first three are the family's
+// current rules; the rest are suggestions. Hosts can add their own.
+const CATEGORY_PRESETS = [
+  { label: 'Sung by an artist who died this year', required: true },
+  { label: 'A cover version', required: true },
+  { label: 'Released the year you were born', required: true },
+  { label: 'Aussie artist', required: false },
+  { label: 'A one-hit wonder', required: true },
+  { label: 'From a movie or TV soundtrack', required: true },
+  { label: 'A Christmas song', required: true },
+  { label: 'Released this year', required: true },
+];
+
 const ERRORS = {
   already_selected: 'Already selected. Pick another song.',
   quota_full: "You've picked all your songs. Remove one to swap it.",
@@ -45,6 +58,8 @@ const ERRORS = {
   room_full: 'This game is full.',
   search_failed: 'Search is not working right now. Try again.',
   not_a_member: 'You are not in this game.',
+  too_many_categories: 'Choose up to 8 categories.',
+  invalid_category: 'Keep each category under 80 characters.',
 };
 const friendly = (e) => ERRORS[e?.message] || ERRORS[e] || 'Something went wrong. Try again.';
 
@@ -213,8 +228,33 @@ views.create = {
       <div class="row" role="radiogroup">
         ${[3, 4, 5].map((n) => `<label class="row" style="margin:0;font-weight:500"><input type="radio" name="quota" value="${n}" ${n === 5 ? 'checked' : ''}> ${n}</label>`).join('')}
       </div>
+      <label>Categories</label>
+      <div class="choice">
+        <label class="opt"><input type="radio" name="catmode" value="none" checked>
+          <span><b>No categories</b><br><span class="muted small">Pick anything</span></span></label>
+        <label class="opt"><input type="radio" name="catmode" value="use">
+          <span><b>Use categories</b><br><span class="muted small">Each player's songs must cover them between them</span></span></label>
+      </div>
+      <div id="catList" hidden>
+        <p class="muted small">One song can cover more than one category. Optional ones are encouraged, not checked.</p>
+        <ul class="list" id="catRows"></ul>
+        <div class="row" style="margin-top:8px">
+          <input id="customCat" type="text" maxlength="80" placeholder="Add your own category" class="grow">
+          <button type="button" class="small" data-action="addCustomCat">Add</button>
+        </div>
+      </div>
       <button class="primary block" type="submit">Create game</button>
     </form>`,
+  update: () => {
+    if (!ui.catDraft) ui.catDraft = CATEGORY_PRESETS.map((c) => ({ ...c, on: false }));
+    $('catRows').innerHTML = ui.catDraft.map((c, i) => `<li class="row">
+        <label class="row grow" style="margin:0;font-weight:500"><input type="checkbox" data-cat-index="${i}" ${c.on ? 'checked' : ''}> <span>${esc(c.label)}</span></label>
+        <select data-req-index="${i}" aria-label="Required or optional for ${esc(c.label)}" ${c.on ? '' : 'disabled'}>
+          <option value="1" ${c.required ? 'selected' : ''}>Required</option>
+          <option value="0" ${c.required ? '' : 'selected'}>Optional</option>
+        </select>
+      </li>`).join('');
+  },
 };
 
 views.loading = { shell: () => '<p class="muted center">Connecting…</p>' };
@@ -243,6 +283,7 @@ views.lobby = {
     </div>
     ${TEST_HOST ? `<div class="card"><p class="small muted">Players join at</p><p class="small ellipsis"><a id="shareLink" href="${esc(shareUrl(st.code))}" target="_blank" rel="noopener">${esc(shareUrl(st.code))}</a></p><p class="code">${esc(st.code)}</p></div>` : ''}
     <p class="muted small">Your picks are secret. Nobody else can see them, not even the host.</p>
+    ${st.categories.length ? '<div class="card" id="rules"></div>' : ''}
     <div class="card">
       <label for="search">Search songs</label>
       <input id="search" type="search" placeholder="Song or artist" autocomplete="off" enterkeyhint="search">
@@ -260,6 +301,17 @@ views.lobby = {
     const quota = st.song_quota;
     const full = ui.mine.length >= quota;
     $('myCount').textContent = `${ui.mine.length}/${quota}`;
+    const covered = new Set(ui.mine.flatMap((m) => m.category_ids || []));
+    const missing = st.categories.filter((c) => c.required && !covered.has(c.id));
+    if ($('rules')) {
+      $('rules').innerHTML = `<p><b>This game's categories</b></p>
+        <p class="muted small">Between your ${quota} songs, cover each required category. Tag your songs below.</p>
+        <ul class="list">${st.categories.map((c) => `<li class="row">
+          <span class="tick ${covered.has(c.id) ? 'on' : ''}" aria-hidden="true">${covered.has(c.id) ? '✓' : ''}</span>
+          <span class="grow">${esc(c.label)}${c.required ? '' : ' <span class="muted small">(optional)</span>'}</span>
+          <span class="sr">${covered.has(c.id) ? 'covered' : 'not yet covered'}</span>
+        </li>`).join('')}</ul>`;
+    }
 
     const mineIds = new Set(ui.mine.map((m) => m.song_id));
     $('results').innerHTML = ui.results.map((s) => {
@@ -273,30 +325,38 @@ views.lobby = {
       </li>`;
     }).join('');
 
-    $('mine').innerHTML = ui.mine.length ? ui.mine.map((m) => `<li class="row">
-        ${artwork(m.artwork_url, m.title)}
-        <div class="grow"><div class="ellipsis"><b>${esc(m.title)}</b></div><div class="muted small ellipsis">${esc(m.artist)}</div></div>
-        <button class="small" data-action="remove" data-id="${esc(m.id)}" aria-label="Remove ${esc(m.title)}">Remove</button>
+    $('mine').innerHTML = ui.mine.length ? ui.mine.map((m) => `<li>
+        <div class="row">
+          ${artwork(m.artwork_url, m.title)}
+          <div class="grow"><div class="ellipsis"><b>${esc(m.title)}</b></div><div class="muted small ellipsis">${esc(m.artist)}</div></div>
+          <button class="small" data-action="remove" data-id="${esc(m.id)}" aria-label="Remove ${esc(m.title)}">Remove</button>
+        </div>
+        ${st.categories.length ? `<div class="chips tags" role="group" aria-label="Categories this song covers">${st.categories.map((c) => {
+          const on = (m.category_ids || []).includes(c.id);
+          return `<button type="button" class="chip ${on ? 'on' : ''}" aria-pressed="${on}" data-action="tag" data-id="${esc(m.id)}" data-cat="${esc(c.id)}">${on ? '✓ ' : ''}${esc(c.label)}</button>`;
+        }).join('')}</div>` : ''}
       </li>`).join('') : `<li class="muted">Search above and add ${quota} songs.</li>`;
 
     $('players').innerHTML = st.players.map((p) => {
-      const done = p.submitted_count >= quota;
+      const done = p.complete;
+      const needsTags = !done && p.submitted_count >= quota;
       return `<li class="row">
-        <div class="grow"><b>${esc(p.nickname)}</b>${p.is_host ? ' <span class="muted small">host</span>' : ''}</div>
+        <div class="grow"><b>${esc(p.nickname)}</b>${p.is_host ? ' <span class="muted small">host</span>' : ''}${needsTags ? '<br><span class="muted small">categories not covered yet</span>' : ''}</div>
         <span class="pill ${done ? 'ok' : ''}">${p.submitted_count}/${quota}${done ? ' ✓' : ''}</span>
         ${ui.seat.is_host && !p.is_host ? `<button class="small" data-action="kick" data-id="${esc(p.id)}" aria-label="Remove ${esc(p.nickname)}">Remove</button>` : ''}
       </li>`;
     }).join('');
 
-    const everyoneFull = st.players.length >= 2 && st.players.every((p) => p.submitted_count >= quota);
+    const everyoneFull = st.players.length >= 2 && st.players.every((p) => p.complete);
     if (ui.seat.is_host) {
       $('go').disabled = !everyoneFull || ui.busy;
-      const waiting = st.players.filter((p) => p.submitted_count < quota).map((p) => p.nickname);
+      const waiting = st.players.filter((p) => !p.complete).map((p) => p.nickname);
       $('goHint').textContent = st.players.length < 2 ? 'Waiting for players to join.'
         : waiting.length ? `Waiting for ${waiting.join(', ')}.` : 'Everyone is ready. Press GO to shuffle and start.';
     } else {
-      $('waitHint').textContent = full ? "You're all set. You can still swap songs until the host presses GO."
-        : `Pick ${quota - ui.mine.length} more.`;
+      $('waitHint').textContent = !full ? `Pick ${quota - ui.mine.length} more.`
+        : missing.length ? `Tag your songs to cover: ${missing.map((c) => c.label).join('; ')}.`
+        : "You're all set. You can still swap songs until the host presses GO.";
     }
   },
 };
@@ -309,14 +369,20 @@ function playersChips(st) {
   }).join('');
 }
 
-function historyItems(list) {
+const countdownNo = (position, total) => total - position + 1;
+function categoryLine(h) {
+  return h.categories?.length ? `<div class="small cats">${h.categories.map((c) => `<span class="chip on static">${esc(c)}</span>`).join('')}</div>` : '';
+}
+
+function historyItems(list, total) {
   return list.map((h) => `<li class="row">
       ${artwork(h.artwork_url, h.title)}
       <div class="grow">
         <div class="ellipsis"><b>${esc(h.title)}</b>${h.outcome === 'unplayable' ? ' <span class="muted small">(couldn\'t play)</span>' : ''}</div>
         <div class="muted small ellipsis">${esc(h.artist)} · picked by <b>${esc(h.owner_nickname)}</b></div>
+        ${categoryLine(h)}
       </div>
-      <span class="muted small">#${h.position}</span>
+      <span class="countno small">#${countdownNo(h.position, total)}</span>
     </li>`).join('');
 }
 
@@ -342,8 +408,9 @@ views.game = {
     } else if (st.phase === 'reveal' && st.last_reveal) {
       const r = st.last_reveal;
       stage = `<div class="card reveal">
-        <p class="muted">That was</p>
+        <p class="muted">Number ${countdownNo(r.position, st.total_tracks)} was</p>
         <p><b>${esc(r.title)}</b> · ${esc(r.artist)}</p>
+        ${categoryLine(r)}
         <p class="muted">picked by</p>
         <p class="who">${esc(r.owner_nickname)}</p>
         <p>${r.owner_eliminated ? `<span class="pill out">${esc(r.owner_nickname)} is OUT</span>` : `<span class="pill in">${esc(r.owner_nickname)} is still IN</span>`}</p>
@@ -353,7 +420,8 @@ views.game = {
       stage = '<div class="card notice"><p><b>Playback problem</b></p><p class="muted">The host is sorting it out.</p></div>';
     } else if (np) {
       stage = `<div class="card">
-        <p class="muted small">${st.phase === 'paused' ? 'Paused' : 'Now playing'} · track ${np.position} of ${st.total_tracks}</p>
+        <div class="row"><span class="countbig">#${countdownNo(np.position, st.total_tracks)}</span>
+          <p class="muted small grow" style="text-align:right">${st.phase === 'paused' ? 'Paused' : 'Now playing'} · track ${np.position} of ${st.total_tracks}</p></div>
         <div class="row">${artwork(np.artwork_url, np.title, true)}
           <div class="grow"><div style="font-size:20px;font-weight:750">${esc(np.title)}</div><div class="muted">${esc(np.artist)}</div>
           <p class="muted small">Whose is it? Revealed when it finishes.</p></div></div>
@@ -365,7 +433,7 @@ views.game = {
     $('hostControls').innerHTML = TEST_HOST ? hostControls(st) : '';
     $('left').textContent = st.remaining_count;
     $('chips').innerHTML = playersChips(st);
-    $('history').innerHTML = st.history.length ? historyItems([...st.history].reverse()) : '<li class="muted">Nothing yet.</li>';
+    $('history').innerHTML = st.history.length ? historyItems([...st.history].reverse(), st.total_tracks) : '<li class="muted">Nothing yet.</li>';
     tick();
   },
 };
@@ -375,7 +443,7 @@ views.result = {
     <p class="brand">Last Track${TEST_HOST ? ' · test host' : ''}</p>
     <div id="banner"></div>
     <div id="rematch"></div>
-    <h2>Every song, in play order</h2>
+    <h2>The full countdown</h2>
     <div class="card"><ul class="list" id="history"></ul></div>`,
   update: () => {
     const st = ui.state;
@@ -383,9 +451,9 @@ views.result = {
     $('banner').innerHTML = `<div class="card banner">
       <p class="muted">Last track wins</p>
       <p class="who">${esc(st.winner?.nickname || '')}</p>
-      ${last ? `<p class="muted">with <b>${esc(last.title)}</b> by ${esc(last.artist)}</p>` : ''}
+      ${last ? `<p class="muted">with Number 1: <b>${esc(last.title)}</b> by ${esc(last.artist)}</p>${categoryLine(last)}` : ''}
     </div>`;
-    $('history').innerHTML = historyItems(st.history);
+    $('history').innerHTML = historyItems(st.history, st.total_tracks);
     if (ui.seat.is_host) {
       $('rematch').innerHTML = '<button class="primary block" data-action="rematch">Play again</button>';
     } else if (st.rematch_code) {
@@ -493,6 +561,23 @@ async function withBusy(fn) {
 }
 
 const actions = {
+  async tag(id, data) {
+    const m = ui.mine.find((x) => x.id === id);
+    if (!m) return;
+    const set = new Set(m.category_ids || []);
+    if (set.has(data.cat)) set.delete(data.cat); else set.add(data.cat);
+    await rpc('set_nomination_categories', { p_room_id: ui.roomId, p_nomination_id: id, p_category_ids: [...set] });
+    await loadMine();
+  },
+  async addCustomCat() {
+    const input = $('customCat');
+    const label = input.value.trim().replace(/\s+/g, ' ');
+    if (!label) return;
+    if (ui.catDraft.some((c) => c.label.toLowerCase() === label.toLowerCase())) { toast('That category is already in the list.'); return; }
+    ui.catDraft.push({ label, required: true, on: true });
+    input.value = '';
+    render();
+  },
   async add(id) {
     const s = ui.results.find((r) => r.id === id);
     if (!s) return;
@@ -546,7 +631,23 @@ app.addEventListener('click', (e) => {
   const btn = e.target.closest('[data-action]');
   if (!btn || btn.disabled) return;
   const fn = actions[btn.dataset.action];
-  if (fn) withBusy(() => fn(btn.dataset.id));
+  if (fn) withBusy(() => fn(btn.dataset.id, btn.dataset));
+});
+
+app.addEventListener('change', (e) => {
+  const t = e.target;
+  if (t.name === 'catmode') {
+    $('catList').hidden = t.value !== 'use';
+  } else if (t.dataset.catIndex !== undefined) {
+    ui.catDraft[Number(t.dataset.catIndex)].on = t.checked;
+    render();
+  } else if (t.dataset.reqIndex !== undefined) {
+    ui.catDraft[Number(t.dataset.reqIndex)].required = t.value === '1';
+  }
+});
+
+app.addEventListener('keydown', (e) => {
+  if (e.target.id === 'customCat' && e.key === 'Enter') { e.preventDefault(); actions.addCustomCat(); }
 });
 
 app.addEventListener('submit', (e) => {
@@ -561,9 +662,17 @@ app.addEventListener('submit', (e) => {
     });
   } else if (e.target.id === 'createForm') {
     const nick = $('nick').value.trim();
-    const quota = Number(new FormData(e.target).get('quota'));
+    const form = new FormData(e.target);
+    const quota = Number(form.get('quota'));
+    const categories = form.get('catmode') === 'use'
+      ? ui.catDraft.filter((c) => c.on).map(({ label, required }) => ({ label, required }))
+      : [];
+    if (form.get('catmode') === 'use' && !categories.length) {
+      toast('Tick at least one category, or choose No categories.');
+      return;
+    }
     withBusy(async () => {
-      const seat = await rpc('create_room', { p_nickname: nick, p_song_quota: quota });
+      const seat = await rpc('create_room', { p_nickname: nick, p_song_quota: quota, p_categories: categories });
       store.set('nickname', nick);
       await enterRoom({ ...seat, nickname: nick });
     });

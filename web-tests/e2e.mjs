@@ -78,6 +78,14 @@ try {
   await host.goto(`${base}/host.html`);
   await host.fill('#nick', 'Danya');
   await host.check('input[name=quota][value="3"]');
+  // Categories: default is none; switch on one preset and one custom category.
+  assert.equal(await host.isChecked('input[name=catmode][value=none]'), true, 'no categories by default');
+  await host.check('input[name=catmode][value=use]');
+  await host.check('input[data-cat-index="1"]'); // A cover version
+  await host.fill('#customCat', 'Colour in the title');
+  await host.click('[data-action=addCustomCat]');
+  await host.waitForFunction(() => document.querySelector('#catRows').textContent.includes('Colour in the title'));
+  await shot(host, '0-host-create');
   await host.click('button[type=submit]');
   await host.waitForSelector('#search');
   const code = (await host.textContent('.code')).trim();
@@ -109,11 +117,28 @@ try {
       await page.waitForFunction((n) => document.querySelectorAll('#mine li .art').length >= n, i + 1);
     }
   }
-  const mineTitles = async (page) => page.$$eval('#mine li b', (els) => els.map((e) => e.textContent));
+  const mineTitles = async (page) => page.$$eval('#mine > li b', (els) => els.map((e) => e.textContent));
+  // Tag pick 1 as a cover and pick 2 as having a colour in the title.
+  const tagged = new Map(); // title -> labels
+  async function tag(page) {
+    const titles = await mineTitles(page);
+    for (const [idx, cat, label] of [[1, 'c1', 'A cover version'], [2, 'c2', 'Colour in the title']]) {
+      await page.click(`#mine > li:nth-child(${idx}) [data-cat=${cat}]`);
+      await page.waitForSelector(`#mine > li:nth-child(${idx}) [data-cat=${cat}][aria-pressed=true]`);
+      tagged.set(titles[idx - 1], [...(tagged.get(titles[idx - 1]) || []), label]);
+    }
+  }
 
   await pick(host, 'Tame Impala', 3);
   await pick(players[0], 'Courtney', 3);
   await pick(players[1], 'Spacey', 2);
+  // Full but untagged: not done yet.
+  await host.waitForFunction(() => document.querySelector('#players').textContent.includes('categories not covered yet'));
+  await shot(players[0], '1b-player-untagged');
+  await tag(host);
+  await tag(players[0]);
+  await players[0].waitForFunction(() => document.querySelectorAll('#rules .tick.on').length === 2);
+  await shot(players[0], '1c-player-tagged');
 
   // Host sees per-player counts and GO stays disabled until everyone is full.
   await host.waitForFunction(() => document.querySelector('#players').textContent.includes('2/3'));
@@ -137,6 +162,9 @@ try {
 
   await pick(players[2], 'Ruel', 3);
   await pick(players[1], 'Spacey', 1);
+  assert.equal(await host.isDisabled('#go'), true, 'GO disabled until categories are covered');
+  await tag(players[2]);
+  await tag(players[1]);
   await host.waitForFunction(() => !document.querySelector('#go').disabled);
   await shot(players[1], '3-player-picks');
 
@@ -170,6 +198,8 @@ try {
     await players[1].waitForFunction((n) => document.querySelector('#stage')?.textContent.includes(`track ${n} of 12`), i);
     const stage = await players[1].textContent('#stage');
     assert.ok(!stage.includes('picked by'), 'owner hidden while playing');
+    assert.ok(!stage.includes('A cover version') && !stage.includes('Colour in the title'), 'categories hidden while playing');
+    assert.ok(stage.includes(`#${13 - i}`), 'countdown number shown');
     if (i === 1) { await shot(players[0], '4-player-now-playing'); }
 
     // Privacy: no player's browser has received any song still to come (except their own).
@@ -190,6 +220,8 @@ try {
       }, queue[i - 1].title, { timeout: 15000 });
       const reveal = await players[2].textContent('#stage');
       assert.ok(reveal.includes(queue[i - 1].owner), `reveal names ${queue[i - 1].owner}`);
+      for (const label of tagged.get(queue[i - 1].title) || []) assert.ok(reveal.includes(label), `reveal shows category ${label}`);
+      assert.ok(reveal.includes(`Number ${13 - i} was`), 'reveal uses countdown number');
       if (i === 1) await shot(players[2], '5-player-reveal');
       await host.click('[data-action=play]');
     }

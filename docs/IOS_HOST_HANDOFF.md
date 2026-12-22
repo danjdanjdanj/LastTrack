@@ -6,15 +6,15 @@ For a Claude Code session running on a Mac with Xcode 16+. Read `docs/ARCHITECTU
 
 Only the host uses the app. Players use the website in `web/`. Build the smallest SwiftUI app (iOS 17+) that does the following:
 
-1. **Create:** nickname; songs per player 3, 4 or 5 (default 5) → `create_room(p_nickname, p_song_quota)`.
+1. **Create:** nickname; songs per player 3, 4 or 5 (default 5); then **categories**: first option and default "No categories", otherwise tick presets, set each Required or Optional, and add custom ones (same presets as `CATEGORY_PRESETS` in `web/app.js`) → `create_room(p_nickname, p_song_quota, p_categories)` where `p_categories` is `[{"label": "...", "required": true}]`.
 2. **Lobby:**
    - a. Show the game code and a QR code (CoreImage `CIQRCodeGenerator`) for `<WEB_URL>/index.html?code=CODE`.
-   - b. Host picks their own songs using MusicKit search (AU storefront), calling `add_nomination` / `remove_nomination` / `my_nominations`.
-   - c. Player list with `submitted_count/song_quota`, for example "Tim 4/5", plus Remove (`remove_participant`).
-   - d. **GO!** enabled only when everyone is full and there are at least 2 players.
+   - b. Host picks their own songs using MusicKit search (AU storefront), calling `add_nomination` / `remove_nomination` / `my_nominations`, and tags them with `set_nomination_categories` when the game has categories.
+   - c. Player list with `submitted_count/song_quota`, for example "Tim 4/5", a tick when `complete` is true (quota met and required categories covered), plus Remove (`remove_participant`).
+   - d. **GO!** enabled only when every player is `complete` and there are at least 2 players.
    - e. Before GO, check `MusicSubscription.current.canPlayCatalogContent`. If false, explain that the host needs Apple Music.
 3. **GO:** `lock_room`, then `host_play` → play the returned `song_id` with `ApplicationMusicPlayer` (queue of exactly one song, shuffle off).
-4. **Playing:** same dashboard as the website.
+4. **Playing:** same dashboard as the website, numbered as a countdown (first song #N, last song Number 1); revealed songs show their categories.
    - a. On natural end of track, call `host_complete_track(position)`, then show the reveal.
    - b. On the reveal screen, a **Play next** button calls `host_play` again.
    - c. Pause and resume call `host_set_paused`. No seek or skip controls.

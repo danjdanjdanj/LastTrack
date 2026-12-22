@@ -28,7 +28,13 @@ export async function asRole(uid, sql, params = []) {
 export async function callRpc(uid, fn, args = {}) {
   const keys = Object.keys(args);
   const named = keys.map((k, i) => `${k} => $${i + 1}`).join(', ');
-  const r = await asRole(uid, `select public.${fn}(${named}) as r`, keys.map((k) => args[k]));
+  // node-postgres sends JS arrays as Postgres arrays; send arrays of objects as JSON instead,
+  // as supabase-js does.
+  const values = keys.map((k) => {
+    const v = args[k];
+    return Array.isArray(v) && v.some((x) => x && typeof x === 'object') ? JSON.stringify(v) : v;
+  });
+  const r = await asRole(uid, `select public.${fn}(${named}) as r`, values);
   return r.rows[0].r;
 }
 
