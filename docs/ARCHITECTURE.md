@@ -44,6 +44,8 @@
 
 **Start anyway:** GO is live once 2 players are in. If anyone is unfinished, the host sees who (for example "Kev still has 2/3 songs to go") and can press "Fuck that guy, let's get started" or "Wait for them". Unfinished players sit the game out: shown as SAT OUT, their picks deleted (never shuffled or revealed). At least 2 finished players are needed.
 
+**Cancel game:** the host can cancel at any point. They must type "yes" under "Are you REALLY sure you want to cancel the awesomeness?". Everyone sees "Game cancelled"; songs not yet revealed (including the one interrupted) are deleted and never revealed; played songs stay in the history. Purged 48 hours later.
+
 **Countdown:** songs are numbered like a radio countdown. The first song played is #N and the last (the winner's) is Number 1.
 
 **Conventions:**

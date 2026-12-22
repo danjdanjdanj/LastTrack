@@ -186,6 +186,19 @@ try {
   await host.click('#startWarn [data-action=cancelStart]');
   await host.waitForFunction(() => !document.querySelector('#startWarn .warn'));
   assert.equal(psql(`select status from private.rooms where code='${code}'`), 'lobby', 'Wait keeps the lobby open');
+  // Cancel: needs the word yes; backing out keeps the game.
+  await host.click('[data-action=askCancel]');
+  await host.waitForSelector('#cancelYes');
+  assert.ok((await host.textContent('#cancelArea')).includes('Are you REALLY sure you want to cancel the awesomeness?'));
+  await host.fill('#cancelYes', 'yeah');
+  assert.equal(await host.isDisabled('#cancelConfirm'), true, 'only "yes" unlocks cancel');
+  await host.fill('#cancelYes', 'yes');
+  assert.equal(await host.isDisabled('#cancelConfirm'), false);
+  await shot(host, '3a-host-cancel');
+  await host.click('[data-action=keepGame]');
+  await host.waitForSelector('[data-action=askCancel]');
+  assert.equal(psql(`select status from private.rooms where code='${code}'`), 'lobby', 'keep playing leaves the game alone');
+
   await host.click('#go');
   await host.waitForSelector('#startWarn [data-action=goForce]');
   assert.match(await host.textContent('#startWarn [data-action=goForce]'), /Fuck that guy, let's get started/);
@@ -270,6 +283,15 @@ try {
   await players[0].waitForSelector('[data-action=joinRematch]', { timeout: 15000 });
   await players[0].click('[data-action=joinRematch]');
   await players[0].waitForSelector('#search');
+
+  // Host cancels the rematch: typing yes and confirming ends it for everyone.
+  await host.waitForSelector('[data-action=askCancel]');
+  await host.click('[data-action=askCancel]');
+  await host.fill('#cancelYes', 'YES');
+  await host.press('#cancelYes', 'Enter');
+  await host.waitForFunction(() => document.body.textContent.includes('You cancelled the game.'));
+  await players[0].waitForFunction(() => document.body.textContent.includes('The host cancelled the game.'), null, { timeout: 15000 });
+  await shot(players[0], '7-player-cancelled');
 
   assert.deepEqual(errors, [], 'no page errors');
   console.log(`E2E PASS: 12 tracks played, winner ${winner}, code ${code}`);

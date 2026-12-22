@@ -175,3 +175,10 @@ select {
 .card.warn p { margin: 0; }
 ul.plain { margin: 0; padding-left: 18px; }
 [hidden] { display: none !important; }
+
+/* Cancel game */
+#cancelArea { margin-top: 28px; text-align: center; }
+#cancelArea .warn { text-align: left; }
+#cancelArea .warn button.block { margin-top: 4px; }
+button.link { background: none; border: 0; color: var(--muted); font-weight: 600; font-size: 14px; text-decoration: underline; padding: 8px; }
+button.danger:not(.link) { background: #c62828; color: #fff; border-color: transparent; }

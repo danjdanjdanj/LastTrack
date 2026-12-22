@@ -257,6 +257,20 @@ views.create = {
   },
 };
 
+views.cancelled = {
+  shell: () => `
+    <p class="brand">Last Track</p>
+    <div class="card center">
+      <h1>Game cancelled</h1>
+      <p class="muted">${ui.seat.is_host ? 'You cancelled the game.' : 'The host cancelled the game.'}</p>
+    </div>
+    ${ui.state.history.length ? '<h2>What played</h2><div class="card"><ul class="list" id="history"></ul></div>' : ''}
+    <button class="primary block" data-action="leave">${TEST_HOST ? 'Start a new game' : 'Done'}</button>`,
+  update: () => {
+    if ($('history')) $('history').innerHTML = historyItems(ui.state.history, ui.state.history.length);
+  },
+};
+
 views.loading = { shell: () => '<p class="muted center">Connecting…</p>' };
 
 views.removed = {
@@ -294,7 +308,7 @@ views.lobby = {
     <div class="card"><ul class="list" id="mine"></ul></div>
     <h2>Players</h2>
     <div class="card"><ul class="list" id="players"></ul></div>
-    ${ui.seat.is_host ? '<button id="go" class="primary block go" data-action="go">GO!</button><div id="startWarn"></div><p id="goHint" class="muted small center"></p>' : '<p id="waitHint" class="muted center"></p>'}`;
+    ${ui.seat.is_host ? '<button id="go" class="primary block go" data-action="go">GO!</button><div id="startWarn"></div><p id="goHint" class="muted small center"></p><div id="cancelArea"></div>' : '<p id="waitHint" class="muted center"></p>'}`;
   },
   update: () => {
     const st = ui.state;
@@ -414,7 +428,8 @@ views.game = {
     <h2>Players</h2>
     <div class="chips" id="chips"></div>
     <h2>Played so far</h2>
-    <div class="card"><ul class="list" id="history"></ul></div>`,
+    <div class="card"><ul class="list" id="history"></ul></div>
+    <div id="cancelArea"></div>`,
   update: () => {
     const st = ui.state;
     const np = st.now_playing;
@@ -480,12 +495,33 @@ views.result = {
   },
 };
 
+function cancelArea() {
+  const el = $('cancelArea');
+  if (!el || !ui.seat?.is_host) return;
+  if (!ui.confirmCancel) {
+    if (!el.querySelector('[data-action=askCancel]')) {
+      el.innerHTML = '<button class="link danger" data-action="askCancel">Cancel game</button>';
+    }
+    return;
+  }
+  if (el.querySelector('#cancelYes')) return; // keep what the host is typing
+  el.innerHTML = `<div class="card warn" role="alertdialog" aria-labelledby="cancelTitle">
+      <p id="cancelTitle"><b>Are you REALLY sure you want to cancel the awesomeness?</b></p>
+      <p class="muted small">The game ends for everyone. Songs that haven't played yet are deleted and never revealed.</p>
+      <label for="cancelYes">Type <b>yes</b> to cancel</label>
+      <input id="cancelYes" type="text" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <button class="danger block" id="cancelConfirm" data-action="doCancel" disabled>Cancel the game</button>
+      <button class="block" data-action="keepGame">No, keep playing</button>
+    </div>`;
+  $('cancelYes').focus();
+}
+
 function render() {
   let key;
   if (ui.removed) key = 'removed';
   else if (!ui.roomId) key = TEST_HOST ? 'create' : 'join';
   else if (!ui.state) key = 'loading';
-  else key = { lobby: 'lobby', playing: 'game', finished: 'result' }[ui.state.status];
+  else key = { lobby: 'lobby', playing: 'game', finished: 'result', cancelled: 'cancelled' }[ui.state.status];
   if (key !== ui.viewKey) {
     toastEl.hidden = true; // a message from the previous screen no longer applies
     app.innerHTML = views[key].shell();
@@ -493,6 +529,7 @@ function render() {
     if (key === 'lobby') wireSearch();
   }
   views[key].update?.();
+  cancelArea();
 }
 
 // Smooth progress and time-left between server updates.
@@ -621,6 +658,14 @@ const actions = {
     await startGame(false);
   },
   async goForce() { await startGame(true); },
+  async askCancel() { ui.confirmCancel = true; },
+  async keepGame() { ui.confirmCancel = false; },
+  async doCancel() {
+    if ($('cancelYes')?.value.trim().toLowerCase() !== 'yes') return;
+    ui.confirmCancel = false;
+    await rpc('host_cancel_game', { p_room_id: ui.roomId });
+    await refresh();
+  },
   async cancelStart() { ui.confirmStart = false; },
 };
 
@@ -676,7 +721,12 @@ app.addEventListener('change', (e) => {
   }
 });
 
+app.addEventListener('input', (e) => {
+  if (e.target.id === 'cancelYes') $('cancelConfirm').disabled = e.target.value.trim().toLowerCase() !== 'yes';
+});
+
 app.addEventListener('keydown', (e) => {
+  if (e.target.id === 'cancelYes' && e.key === 'Enter' && !$('cancelConfirm').disabled) { e.preventDefault(); $('cancelConfirm').click(); }
   if (e.target.id === 'customCat' && e.key === 'Enter') { e.preventDefault(); actions.addCustomCat(); }
 });
 
