@@ -123,7 +123,7 @@ try {
   await host.waitForFunction(() => document.querySelector('#players').textContent.includes('2/3'));
   const lobbyText = await host.textContent('#players');
   for (const s of ['Danya', '3/3', 'Tim', 'Ava', '2/3', 'Sam', '0/3']) assert.ok(lobbyText.includes(s), `lobby shows ${s}`);
-  assert.equal(await host.isDisabled('#go'), true, 'GO disabled while players are short');
+  assert.equal(await host.isDisabled('#go'), false, 'GO is always live once 2+ players are in');
   await shot(host, '1-host-lobby');
 
   // Duplicate: Sam tries Tim's song and gets the neutral message.
@@ -141,7 +141,7 @@ try {
 
   await pick(players[2], 'Ruel', 3);
   await pick(players[1], 'Spacey', 1);
-  await host.waitForFunction(() => !document.querySelector('#go').disabled);
+  await host.waitForFunction(() => document.querySelector('#goHint').textContent.includes('Everyone is ready'));
   await shot(players[1], '3-player-picks');
 
   // Everyone's picks, for leak checking.
