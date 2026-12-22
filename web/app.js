@@ -294,7 +294,7 @@ views.lobby = {
     <div class="card"><ul class="list" id="mine"></ul></div>
     <h2>Players</h2>
     <div class="card"><ul class="list" id="players"></ul></div>
-    ${ui.seat.is_host ? '<button id="go" class="primary block go" data-action="go">GO!</button><p id="goHint" class="muted small center"></p>' : '<p id="waitHint" class="muted center"></p>'}`;
+    ${ui.seat.is_host ? '<button id="go" class="primary block go" data-action="go">GO!</button><div id="startWarn"></div><p id="goHint" class="muted small center"></p>' : '<p id="waitHint" class="muted center"></p>'}`;
   },
   update: () => {
     const st = ui.state;
@@ -349,10 +349,24 @@ views.lobby = {
 
     const everyoneFull = st.players.length >= 2 && st.players.every((p) => p.complete);
     if (ui.seat.is_host) {
-      $('go').disabled = !everyoneFull || ui.busy;
-      const waiting = st.players.filter((p) => !p.complete).map((p) => p.nickname);
+      const unfinished = st.players.filter((p) => !p.complete);
+      const finished = st.players.length - unfinished.length;
+      $('go').disabled = st.players.length < 2 || ui.busy;
       $('goHint').textContent = st.players.length < 2 ? 'Waiting for players to join.'
-        : waiting.length ? `Waiting for ${waiting.join(', ')}.` : 'Everyone is ready. Press GO to shuffle and start.';
+        : unfinished.length ? `Still picking: ${unfinished.map((p) => p.nickname).join(', ')}.` : 'Everyone is ready. Press GO to shuffle and start.';
+      if (!unfinished.length) ui.confirmStart = false;
+      $('startWarn').innerHTML = ui.confirmStart ? `<div class="card warn" role="alert">
+          <p><b>Not everyone is finished</b></p>
+          <ul class="plain">${unfinished.map((p) => `<li>${esc(p.nickname)} ${p.submitted_count < quota
+            ? `still has ${quota - p.submitted_count}/${quota} songs to go`
+            : 'still has categories to cover'}</li>`).join('')}</ul>
+          ${finished >= 2
+            ? `<p class="muted small">If you start now, they sit this game out and their picks are dropped.</p>
+               <button class="primary block" data-action="goForce" ${ui.busy ? 'disabled' : ''}>Fuck that guy, let's get started</button>`
+            : '<p class="muted small">You need at least 2 finished players to start.</p>'}
+          <button class="block" data-action="cancelStart">Wait for them</button>
+        </div>` : '';
+      $('go').hidden = !!ui.confirmStart;
     } else {
       $('waitHint').textContent = !full ? `Pick ${quota - ui.mine.length} more.`
         : missing.length ? `Tick boxes to cover: ${missing.map((c) => c.label).join('; ')}.`
@@ -363,8 +377,8 @@ views.lobby = {
 
 function playersChips(st) {
   return st.players.map((p) => {
-    const cls = p.status === 'winner' ? 'win' : p.status === 'out' ? 'out' : 'in';
-    const label = p.status === 'winner' ? 'winner' : p.status === 'out' ? 'out' : 'in';
+    const cls = p.status === 'winner' ? 'win' : p.status === 'in' ? 'in' : 'out';
+    const label = { winner: 'winner', out: 'out', sat_out: 'sat out' }[p.status] || 'in';
     return `<span class="pill ${cls}" title="${label}">${esc(p.nickname)} · ${label.toUpperCase()}</span>`;
   }).join('');
 }
@@ -389,6 +403,8 @@ function historyItems(list, total) {
 views.game = {
   shell: () => `
     <p class="brand">Last Track${TEST_HOST ? ' · test host' : ''}</p>
+    ${ui.state.players.find((p) => p.id === ui.seat.participant_id)?.status === 'sat_out'
+      ? '<p class="card muted small center">You sat this one out, so you\'re watching. Finish your picks faster next time!</p>' : ''}
     <div id="stage"></div>
     <div id="hostControls"></div>
     <div class="stats">
@@ -601,10 +617,21 @@ const actions = {
     await rpc('remove_participant', { p_room_id: ui.roomId, p_participant_id: id });
   },
   async go() {
-    await rpc('lock_room', { p_room_id: ui.roomId });
-    if (TEST_HOST) await rpc('host_play', { p_room_id: ui.roomId });
-    await refresh();
+    if (ui.state.players.some((p) => !p.complete)) { ui.confirmStart = true; return; }
+    await startGame(false);
   },
+  async goForce() { await startGame(true); },
+  async cancelStart() { ui.confirmStart = false; },
+};
+
+async function startGame(force) {
+  ui.confirmStart = false;
+  await rpc('lock_room', { p_room_id: ui.roomId, p_force: force });
+  if (TEST_HOST) await rpc('host_play', { p_room_id: ui.roomId });
+  await refresh();
+}
+
+Object.assign(actions, {
   async play() { await rpc('host_play', { p_room_id: ui.roomId }); await refresh(); },
   async pause() { await rpc('host_set_paused', { p_room_id: ui.roomId, p_position: ui.state.now_playing.position, p_paused: true }); await refresh(); },
   async resume() { await rpc('host_set_paused', { p_room_id: ui.roomId, p_position: ui.state.now_playing.position, p_paused: false }); await refresh(); },
@@ -625,7 +652,7 @@ const actions = {
     await enterRoom({ ...seat, nickname: nick });
   },
   async leave() { ui.removed = false; leaveRoom(); },
-};
+});
 
 app.addEventListener('click', (e) => {
   const btn = e.target.closest('[data-action]');

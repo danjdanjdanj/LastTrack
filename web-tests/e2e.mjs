@@ -145,7 +145,7 @@ try {
   await host.waitForFunction(() => document.querySelector('#players').textContent.includes('2/3'));
   const lobbyText = await host.textContent('#players');
   for (const s of ['Danya', '3/3', 'Tim', 'Ava', '2/3', 'Sam', '0/3']) assert.ok(lobbyText.includes(s), `lobby shows ${s}`);
-  assert.equal(await host.isDisabled('#go'), true, 'GO disabled while players are short');
+  assert.equal(await host.isDisabled('#go'), false, 'GO is always live once 2+ players are in');
   await shot(host, '1-host-lobby');
 
   // Duplicate: Sam tries Tim's song and gets the neutral message.
@@ -163,11 +163,32 @@ try {
 
   await pick(players[2], 'Ruel', 3);
   await pick(players[1], 'Spacey', 1);
-  assert.equal(await host.isDisabled('#go'), true, 'GO disabled until categories are covered');
   await tag(players[2]);
   await tag(players[1]);
-  await host.waitForFunction(() => !document.querySelector('#go').disabled);
+  await host.waitForFunction(() => document.querySelector('#goHint').textContent.includes('Everyone is ready'));
   await shot(players[1], '3-player-picks');
+
+  // Kev joins late and only picks 1 song. Emma starts anyway; Kev sits out.
+  const kev = await newPage('Kev');
+  traffic.Kev = [];
+  recordTraffic(kev, traffic.Kev);
+  await kev.goto(`${base}/index.html?code=${code}`);
+  await kev.fill('#nick', 'Kev');
+  await kev.click('button[type=submit]');
+  await kev.waitForSelector('#search');
+  await pick(kev, 'Vance Joy', 1);
+  await host.waitForFunction(() => document.querySelector('#goHint').textContent.includes('Still picking: Kev'));
+  await host.click('#go');
+  await host.waitForSelector('#startWarn .warn');
+  const warn = await host.textContent('#startWarn');
+  assert.ok(warn.includes('Kev still has 2/3 songs to go'), 'warning names Kev and his count');
+  await shot(host, '3b-host-start-anyway');
+  await host.click('#startWarn [data-action=cancelStart]');
+  await host.waitForFunction(() => !document.querySelector('#startWarn .warn'));
+  assert.equal(psql(`select status from private.rooms where code='${code}'`), 'lobby', 'Wait keeps the lobby open');
+  await host.click('#go');
+  await host.waitForSelector('#startWarn [data-action=goForce]');
+  assert.match(await host.textContent('#startWarn [data-action=goForce]'), /Fuck that guy, let's get started/);
 
   // Everyone's picks, for leak checking.
   const allPicks = {};
@@ -176,9 +197,12 @@ try {
   const ownerOf = new Map(Object.entries(allPicks).flatMap(([o, ts]) => ts.map((t) => [t, o])));
   assert.equal(ownerOf.size, 12, '12 unique songs');
 
-  // GO: shuffles, locks and starts.
-  await host.click('#go');
+  // Start anyway: shuffles, locks and starts without Kev.
+  await host.click('#startWarn [data-action=goForce]');
   await host.waitForSelector('#stage .card');
+  await kev.waitForFunction(() => document.body.textContent.includes('You sat this one out'));
+  assert.ok((await kev.textContent('#chips')).includes('Kev · SAT OUT'));
+  await shot(kev, '3c-kev-sat-out');
   for (const p of players) await p.waitForSelector('#left');
   const roomId = psql(`select id from private.rooms where code='${code}'`);
 

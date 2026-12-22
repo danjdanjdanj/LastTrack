@@ -42,6 +42,8 @@
 3. Players tag each of their songs with the categories it covers. One song can cover several. A player shows as done (for example "5/5 ✓") only when every required category is covered; GO needs everyone done.
 4. Tags are private like the songs and are revealed with each song, because a "year you were born" tag would hint at the owner.
 
+**Start anyway:** GO is live once 2 players are in. If anyone is unfinished, the host sees who (for example "Kev still has 2/3 songs to go") and can press "Fuck that guy, let's get started" or "Wait for them". Unfinished players sit the game out: shown as SAT OUT, their picks deleted (never shuffled or revealed). At least 2 finished players are needed.
+
 **Countdown:** songs are numbered like a radio countdown. The first song played is #N and the last (the winner's) is Number 1.
 
 **Conventions:**

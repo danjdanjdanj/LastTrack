@@ -11,7 +11,7 @@ Only the host uses the app. Players use the website in `web/`. Build the smalles
    - a. Show the game code and a QR code (CoreImage `CIQRCodeGenerator`) for `<WEB_URL>/index.html?code=CODE`.
    - b. Host picks their own songs using MusicKit search (AU storefront), calling `add_nomination` / `remove_nomination` / `my_nominations`, and tags them with `set_nomination_categories` when the game has categories.
    - c. Player list with `submitted_count/song_quota`, for example "Tim 4/5", a tick when `complete` is true (quota met and required categories covered), plus Remove (`remove_participant`).
-   - d. **GO!** enabled only when every player is `complete` and there are at least 2 players.
+   - d. **GO!** enabled once there are at least 2 players. If anyone is not `complete`, show who ("Kev still has 2/5 songs to go" or "still has categories to cover") with buttons "Fuck that guy, let's get started" → `lock_room(p_room_id, p_force: true)` and "Wait for them". Unfinished players sit out (status `sat_out`).
    - e. Before GO, check `MusicSubscription.current.canPlayCatalogContent`. If false, explain that the host needs Apple Music.
 3. **GO:** `lock_room`, then `host_play` → play the returned `song_id` with `ApplicationMusicPlayer` (queue of exactly one song, shuffle off).
 4. **Playing:** same dashboard as the website, numbered as a countdown (first song #N, last song Number 1); revealed songs show their categories.

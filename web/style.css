@@ -169,3 +169,9 @@ select {
 /* Countdown numbers */
 .countbig { font-size: 34px; font-weight: 850; color: var(--accent); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
 .countno { font-weight: 750; color: var(--accent); font-variant-numeric: tabular-nums; }
+
+/* Start-anyway warning */
+.card.warn { border-color: color-mix(in srgb, var(--accent) 45%, transparent); margin-top: 12px; display: grid; gap: 8px; }
+.card.warn p { margin: 0; }
+ul.plain { margin: 0; padding-left: 18px; }
+[hidden] { display: none !important; }
