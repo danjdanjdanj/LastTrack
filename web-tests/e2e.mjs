@@ -123,8 +123,9 @@ try {
   async function tag(page) {
     const titles = await mineTitles(page);
     for (const [idx, cat, label] of [[1, 'c1', 'A cover version'], [2, 'c2', 'Colour in the title']]) {
-      await page.click(`#mine > li:nth-child(${idx}) [data-cat=${cat}]`);
-      await page.waitForSelector(`#mine > li:nth-child(${idx}) [data-cat=${cat}][aria-pressed=true]`);
+      await page.check(`#mine > li:nth-child(${idx}) input[data-cat=${cat}]`);
+      await page.waitForFunction((sel) => document.querySelector(sel)?.checked && !document.querySelector(sel).disabled,
+        `#mine > li:nth-child(${idx}) input[data-cat=${cat}]`);
       tagged.set(titles[idx - 1], [...(tagged.get(titles[idx - 1]) || []), label]);
     }
   }

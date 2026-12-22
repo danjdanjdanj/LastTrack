@@ -305,7 +305,7 @@ views.lobby = {
     const missing = st.categories.filter((c) => c.required && !covered.has(c.id));
     if ($('rules')) {
       $('rules').innerHTML = `<p><b>This game's categories</b></p>
-        <p class="muted small">Between your ${quota} songs, cover each required category. Tag your songs below.</p>
+        <p class="muted small">Between your ${quota} songs, cover each required category. Tick the boxes under each song.</p>
         <ul class="list">${st.categories.map((c) => `<li class="row">
           <span class="tick ${covered.has(c.id) ? 'on' : ''}" aria-hidden="true">${covered.has(c.id) ? '✓' : ''}</span>
           <span class="grow">${esc(c.label)}${c.required ? '' : ' <span class="muted small">(optional)</span>'}</span>
@@ -331,10 +331,10 @@ views.lobby = {
           <div class="grow"><div class="ellipsis"><b>${esc(m.title)}</b></div><div class="muted small ellipsis">${esc(m.artist)}</div></div>
           <button class="small" data-action="remove" data-id="${esc(m.id)}" aria-label="Remove ${esc(m.title)}">Remove</button>
         </div>
-        ${st.categories.length ? `<div class="chips tags" role="group" aria-label="Categories this song covers">${st.categories.map((c) => {
+        ${st.categories.length ? `<fieldset class="tags"><legend class="muted small">This song covers:</legend>${st.categories.map((c) => {
           const on = (m.category_ids || []).includes(c.id);
-          return `<button type="button" class="chip ${on ? 'on' : ''}" aria-pressed="${on}" data-action="tag" data-id="${esc(m.id)}" data-cat="${esc(c.id)}">${on ? '✓ ' : ''}${esc(c.label)}</button>`;
-        }).join('')}</div>` : ''}
+          return `<label class="tagbox"><input type="checkbox" ${on ? 'checked' : ''} ${ui.busy ? 'disabled' : ''} data-tag-song="${esc(m.id)}" data-cat="${esc(c.id)}"> <span>${esc(c.label)}</span></label>`;
+        }).join('')}</fieldset>` : ''}
       </li>`).join('') : `<li class="muted">Search above and add ${quota} songs.</li>`;
 
     $('players').innerHTML = st.players.map((p) => {
@@ -355,7 +355,7 @@ views.lobby = {
         : waiting.length ? `Waiting for ${waiting.join(', ')}.` : 'Everyone is ready. Press GO to shuffle and start.';
     } else {
       $('waitHint').textContent = !full ? `Pick ${quota - ui.mine.length} more.`
-        : missing.length ? `Tag your songs to cover: ${missing.map((c) => c.label).join('; ')}.`
+        : missing.length ? `Tick boxes to cover: ${missing.map((c) => c.label).join('; ')}.`
         : "You're all set. You can still swap songs until the host presses GO.";
     }
   },
@@ -636,7 +636,10 @@ app.addEventListener('click', (e) => {
 
 app.addEventListener('change', (e) => {
   const t = e.target;
-  if (t.name === 'catmode') {
+  if (t.dataset.tagSong) {
+    if (ui.busy) { t.checked = !t.checked; return; } // ignore taps while saving
+    withBusy(() => actions.tag(t.dataset.tagSong, t.dataset));
+  } else if (t.name === 'catmode') {
     $('catList').hidden = t.value !== 'use';
   } else if (t.dataset.catIndex !== undefined) {
     ui.catDraft[Number(t.dataset.catIndex)].on = t.checked;
