@@ -23,7 +23,8 @@ const WEB_PLAYBACK = TEST_HOST && cfg.playback === 'musickit';
 const player = WEB_PLAYBACK ? new WebMusicPlayer(sb) : null;
 // Auto-play: after each reveal, wait this long (so everyone sees who picked it), then
 // start the next song without the host tapping. On by default; the host can turn it off.
-const REVEAL_HOLD_MS = cfg.revealHoldMs || 15000;
+// No pause when owners show as the song starts; a short one when the reveal comes at the end.
+const revealHoldMs = (st) => cfg.revealHoldMs ?? (st?.reveal_at === 'end' ? 10000 : 0);
 const autoPlayOn = () => { try { return localStorage.getItem('lt-autoplay') !== '0'; } catch { return true; } };
 
 const app = document.getElementById('app');
@@ -829,12 +830,12 @@ function hostControls(st) {
   } else if (st.phase === 'reveal') inner = b('play', 'Play next song', 'primary block');
   else if (st.phase === 'playing' && WEB_PLAYBACK && ui.mkPosition !== np?.position) {
     inner = b('play', 'Continue playing', 'primary block'); // e.g. after reloading the page
-  } else if (st.phase === 'playing') inner = `<div class="row">${b('pause', 'Pause')}${b('skip', 'Skip song')}${b('fail', WEB_PLAYBACK ? 'Song won\'t play' : 'Simulate playback failure', 'small')}</div>`;
-  else if (st.phase === 'paused') inner = `${b('resume', 'Resume', 'primary block')}<div class="row" style="margin-top:8px">${b('skip', 'Skip song')}</div>`;
+  } else if (st.phase === 'playing') inner = `<div class="row">${b('pause', 'Pause')}${b('restart', 'Restart song')}${b('skip', 'Skip song')}${b('fail', WEB_PLAYBACK ? 'Song won\'t play' : 'Simulate playback failure', 'small')}</div>`;
+  else if (st.phase === 'paused') inner = `${b('resume', 'Resume', 'primary block')}<div class="row" style="margin-top:8px">${b('restart', 'Restart song')}${b('skip', 'Skip song')}</div>`;
   else if (st.phase === 'failed') inner = `<div class="row">${b('play', 'Retry', 'primary')}${b('unplayable', 'Mark as unplayable')}${b('skip', 'Skip song')}</div>`;
   const note = WEB_PLAYBACK ? 'Host controls · Apple Music plays here. Keep this page open.' : 'Host controls (mock playback, no audio)';
   const auto = WEB_PLAYBACK ? `<label class="row autotoggle"><input type="checkbox" id="autoPlay" ${autoPlayOn() ? 'checked' : ''}>
-      <span>Play songs back to back <span class="muted small">(next one starts ${REVEAL_HOLD_MS / 1000}s after each reveal)</span></span></label>` : '';
+      <span>Play songs back to back${revealHoldMs(st) ? ` <span class="muted small">(next one starts ${revealHoldMs(st) / 1000}s after each reveal)</span>` : ''}</span></label>` : '';
   return `<div class="card"><p class="muted small">${note}</p>${inner}${auto}</div>`;
 }
 
@@ -842,7 +843,7 @@ function hostControls(st) {
 function autoWaitLeft(st) {
   const pos = st.last_reveal?.position;
   if (ui.autoRevealPos !== pos) { ui.autoRevealPos = pos; ui.autoRevealAt = performance.now(); }
-  return Math.max(0, REVEAL_HOLD_MS - (performance.now() - ui.autoRevealAt));
+  return Math.max(0, revealHoldMs(st) - (performance.now() - ui.autoRevealAt));
 }
 function autoPlayTick() {
   const st = ui.state;
@@ -1055,6 +1056,15 @@ Object.assign(actions, {
     toast(ok ? 'Apple Music connected.' : 'Apple Music sign-in was cancelled.');
   },
   async startAudio() { ui.needsTap = false; await player.play(); },
+  async restart() {
+    if (!confirm('Restart this song from the beginning?')) return;
+    const r = await rpc('host_restart_track', { p_room_id: ui.roomId, p_position: ui.state.now_playing.position });
+    if (WEB_PLAYBACK) {
+      ui.mkPosition = r.position;
+      try { await player.playSong(r.song_id, 0); } catch (e) { if (e?.name === 'NotAllowedError') ui.needsTap = true; else throw e; }
+    }
+    await refresh();
+  },
   async skip() {
     if (!confirm('Skip this song? It will be revealed now and count as played.')) return;
     player?.stop(); // stop the music straight away

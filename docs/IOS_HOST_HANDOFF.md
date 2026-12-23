@@ -18,7 +18,8 @@ Only the host uses the app. Players use the website in `web/`. Build the smalles
 4. **Leaderboard (playing):** each player's `played_count`/`song_quota` with IN/OUT/WINNER/SAT OUT, above the played history, which lists owners and categories (newest first).
 4. **Peek (host only, playing):** "Peek at what's coming" → confirm "Are you sure you want to ruin the surprise for yourself?" (Yes, show me / No, keep it a surprise) → `host_peek_upcoming(p_room_id)` returns the remaining songs in order with owner and categories; show as #N … #1, refresh after each song, with a Hide button.
 4. **Skip song (playing, paused or failed):** confirm "Skip this song?", stop playback, `host_skip_track(p_room_id, p_position)`; history shows `outcome: "skipped"`.
-4. **Auto-play:** after each reveal wait 15 s ("Next song in 15s", Play now), then `host_play` the next song; a "Play songs back to back" toggle turns it off.
+4. **Auto-play:** start the next song (`host_play`) straight after each one ends; for `reveal_at: 'end'` games wait 10 s on the reveal first ("Next song in 10s", Play now). A "Play songs back to back" toggle turns it off.
+4. **Restart song:** confirm, `host_restart_track(p_room_id, p_position)`, then play the same song from 0:00.
 4. **Cancel game (lobby and playing):** a small "Cancel game" button. Confirmation reads "Are you REALLY sure you want to cancel the awesomeness?"; the host must type `yes` (any case) before the red "Cancel the game" button enables; "No, keep playing" backs out. Calls `host_cancel_game(p_room_id)`, stops playback, then shows "Game cancelled" (room `status` = `cancelled`).
 4. **Playing:** same dashboard as the website, numbered as a countdown (first song #N, last song Number 1); revealed songs show their categories.
    - a. On natural end of track, call `host_complete_track(position)`, then show the reveal.

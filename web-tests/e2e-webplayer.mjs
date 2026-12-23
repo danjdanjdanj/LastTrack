@@ -153,6 +153,15 @@ try {
       await host.evaluate(() => window.__mk.outsidePlay());
     }
     if (i === 2) {
+      // Restart: same song from 0:00, played again.
+      psql(`update private.queue_entries set play_accum_ms = 50000 where room_id='${roomId}' and position=2; select private.refresh_public_state('${roomId}')`);
+      const before = await host.evaluate(() => window.__mk.queues.length);
+      await host.click('[data-action=restart]');
+      await host.waitForFunction((n) => window.__mk.queues.length === n + 1, before);
+      assert.deepEqual(await host.evaluate(() => window.__mk.queues.at(-1)), { song: order[1], startPlaying: false });
+      assert.ok(Number(psql(`select play_accum_ms + coalesce(extract(epoch from now() - resumed_at) * 1000, 0)::int from private.queue_entries where room_id='${roomId}' and position=2`)) < 5000, 'server clock back to the start');
+      await host.evaluate(() => { window.__mk.queues.pop(); window.__mk.plays--; }); // keep the per-song counters aligned
+
       // Paused from the lock screen: the game clock pauses too, and resumes with it.
       await host.evaluate(() => window.__mk.outsidePause());
       await host.waitForFunction(() => document.querySelector('[data-action=resume]'));
