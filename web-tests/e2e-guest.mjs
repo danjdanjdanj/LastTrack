@@ -65,6 +65,18 @@ try {
   await host.click('button[type=submit]');
   await host.waitForSelector('#search');
   const code = (await host.textContent('.code')).trim();
+  // First-time guide: shown once, dismissed for good on this device, reopenable.
+  assert.match(await host.textContent('#guide'), /Running the game/);
+  if (SHOTS) await host.screenshot({ path: path.join(SHOTS, 'guide-host.png') });
+  await host.click('[data-action=dismissGuide]');
+  await host.waitForFunction(() => !document.querySelector('#guide'));
+  await host.reload();
+  await host.waitForSelector('#search');
+  assert.equal(await host.$('#guide'), null, 'stays dismissed after reload');
+  await host.click('[data-action=openGuide]');
+  await host.waitForSelector('#guide');
+  await host.click('[data-action=dismissGuide]');
+  await host.waitForFunction(() => !document.querySelector('#guide'));
   await pick(host, 'Ruel', 3);
   await host.check('#mine > li:nth-child(1) input[data-cat=c1]');
   const emmaPicks = await titles(host);
@@ -96,6 +108,11 @@ try {
   await tim.fill('#nick', 'Tim');
   await tim.click('button[type=submit]');
   await tim.waitForSelector('#search');
+  const timGuide = await tim.textContent('#guide');
+  assert.match(timGuide, /How to play/);
+  assert.match(timGuide, /Pick 3/);
+  assert.match(timGuide, /Tick the boxes/, 'mentions categories when the game has them');
+  if (SHOTS) await tim.screenshot({ path: path.join(SHOTS, 'guide-player.png') });
   await tim.waitForFunction(() => /Tessa\s*added by host/.test(document.querySelector('#players').textContent));
   assert.equal(await tim.$('[data-action=pickFor]'), null, 'players cannot pick for guests');
   await pick(tim, 'Thelma Plum', 3);

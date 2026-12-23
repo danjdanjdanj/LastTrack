@@ -363,13 +363,15 @@ views.lobby = {
     const st = ui.state;
     const guest = actingGuest();
     return `
-    <p class="brand">Last Track${TEST_HOST ? ' · host' : ''}</p>
+    <div class="row"><p class="brand grow">Last Track${TEST_HOST ? ' · host' : ''}</p>
+      <button class="link" data-action="openGuide" data-kind="${ui.seat.is_host ? 'host' : 'player'}">How to play</button></div>
     ${guest ? `<div class="card notice row"><div class="grow"><b>Picking for ${esc(guest.nickname)}</b><br><span class="muted small">Their songs, chosen on your phone.</span></div>
       <button class="small" data-action="pickForSelf">Back to my picks</button></div>` : ''}
     <div class="row">
       <div class="grow"><h1>${guest ? `Songs for ${esc(guest.nickname)}` : 'Pick your songs'}</h1><p class="muted">Game code <b>${esc(st.code)}</b></p></div>
       <div class="counter" id="myCount" aria-label="Songs picked"></div>
     </div>
+    ${guest ? '' : guideCard(ui.seat.is_host ? 'host' : 'player', st)}
     ${TEST_HOST && !guest ? `<div class="card invite">
       <p class="small muted">Invite players: scan, share the link, or use the code</p>
       <div class="qr" aria-label="QR code to join this game">${qrSvg(shareUrl(st.code))}</div>
@@ -620,6 +622,33 @@ views.result = {
     }
   },
 };
+
+// First-time guide, dismissed per device ("Got it"), reopened from "How to play".
+const GUIDE_KEY = 'lt-guide-dismissed';
+const guideDismissed = (kind) => { try { return localStorage.getItem(`${GUIDE_KEY}-${kind}`) === '1'; } catch { return false; } };
+function guideCard(kind, st) {
+  if (guideDismissed(kind) && ui.guideOpen !== kind) return '';
+  const quota = st.song_quota;
+  const steps = kind === 'host' ? [
+    'Invite everyone: let them scan the QR code, tap <b>Share invite</b> for the group chat, or read out the code.',
+    'No phone? Use <b>Add a player without a phone</b> and pick their songs for them.',
+    `Pick your own ${quota} songs too. The list below shows who's done, e.g. "Tim ${quota - 1}/${quota}".`,
+    '<b>Connect Apple Music</b> before you start, with the Apple ID that has the subscription.',
+    'Press <b>GO!</b> to shuffle. After each song is revealed, tap <b>Play next song</b>.',
+    'Keep this page open. <b>Peek</b> spoils it for you only; <b>Cancel game</b> ends it for everyone.',
+  ] : [
+    `Search for a song and tap <b>Add</b>. Pick ${quota}.`,
+    st.categories.length ? 'Tick the boxes under each song for the categories it covers. Between your songs, cover every required one.' : null,
+    'Your picks are secret. You can swap them until the host presses GO.',
+    "Then just watch. After each song you'll see who picked it.",
+    'When all your songs have played, you\'re out. Whoever\'s song plays last wins.',
+  ].filter(Boolean);
+  return `<div class="card guide" id="guide">
+    <p><b>${kind === 'host' ? 'Running the game' : 'How to play'}</b></p>
+    <ol>${steps.map((x) => `<li>${x}</li>`).join('')}</ol>
+    <button class="block" data-action="dismissGuide" data-kind="${kind}">Got it</button>
+  </div>`;
+}
 
 const PAST_KEY = 'lt-past-countdowns';
 const fmtDate = (ms) => new Date(ms).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' });
@@ -997,6 +1026,16 @@ const actions = {
   },
   async openPast(id) { ui.pastId = id; },
   async pickFor(id) { await switchPicker(id); },
+  async dismissGuide(_id, data) {
+    try { localStorage.setItem(`${GUIDE_KEY}-${data.kind}`, '1'); } catch { /* private mode */ }
+    ui.guideOpen = null;
+    ui.viewKey = null;
+  },
+  async openGuide(_id, data) {
+    ui.guideOpen = data.kind;
+    ui.viewKey = null;
+    window.scrollTo(0, 0);
+  },
   async pickForSelf() { await switchPicker(null); },
   async closePast() { ui.pastId = null; },
   async sharePast() {
