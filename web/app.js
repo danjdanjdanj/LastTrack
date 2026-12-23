@@ -640,7 +640,7 @@ function guideCard(kind, st) {
     `Search for a song and tap <b>Add</b>. Pick ${quota}.`,
     st.categories.length ? 'Tick the boxes under each song for the categories it covers. Between your songs, cover every required one.' : null,
     'Your picks are secret. You can swap them until the host presses GO.',
-    "Then just watch. After each song you'll see who picked it.",
+    st.reveal_at === 'end' ? "Then just watch. After each song you'll see who picked it." : 'Then just watch. As each song plays you\'ll see who picked it.',
     'When all your songs have played, you\'re out. Whoever\'s song plays last wins.',
   ].filter(Boolean);
   return `<div class="card guide" id="guide">
