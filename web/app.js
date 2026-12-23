@@ -473,6 +473,7 @@ views.result = {
   shell: () => `
     <p class="brand">Last Track${TEST_HOST ? ' · test host' : ''}</p>
     <div id="banner"></div>
+    <button class="block" data-action="share">Share the countdown</button>
     <div id="rematch"></div>
     <h2>The full countdown</h2>
     <div class="card"><ul class="list" id="history"></ul></div>`,
@@ -494,6 +495,16 @@ views.result = {
     }
   },
 };
+
+// Plain-text countdown for the group chat: #N down to Number 1, with who picked each song.
+function countdownText(st) {
+  const lines = st.history.map((h) => {
+    const cats = h.categories?.length ? ` [${h.categories.join(', ')}]` : '';
+    const note = h.outcome === 'unplayable' ? ' (unplayable)' : '';
+    return `#${countdownNo(h.position, st.total_tracks)} ${h.title} - ${h.artist} (${h.owner_nickname})${cats}${note}`;
+  });
+  return [`Last Track countdown. Winner: ${st.winner?.nickname || '?'}`, '', ...lines].join('\n');
+}
 
 function cancelArea() {
   const el = $('cancelArea');
@@ -668,6 +679,18 @@ const actions = {
     await startGame(false);
   },
   async goForce() { await startGame(true); },
+  async share() {
+    const text = countdownText(ui.state);
+    // Called straight from the tap (no await before), as the share sheet requires.
+    if (navigator.share) {
+      try { await navigator.share({ title: 'Last Track countdown', text }); } catch (e) {
+        if (e?.name !== 'AbortError') throw e; // closing the share sheet is fine
+      }
+      return;
+    }
+    await navigator.clipboard.writeText(text);
+    toast('Countdown copied. Paste it into the group chat.');
+  },
   async askCancel() { ui.confirmCancel = true; },
   async keepGame() { ui.confirmCancel = false; },
   async doCancel() {

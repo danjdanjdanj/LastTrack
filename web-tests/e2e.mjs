@@ -274,6 +274,16 @@ try {
   assert.equal(await players[1].locator('#history li').count(), 12);
   await shot(players[0], '6-player-result');
 
+  // Share: on desktop Chromium there is no share sheet, so it copies the countdown text.
+  await players[0].context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: base });
+  await players[0].evaluate(() => { delete Navigator.prototype.share; });
+  await players[0].click('[data-action=share]');
+  await players[0].waitForSelector('#toast:not([hidden])');
+  const shared = await players[0].evaluate(() => navigator.clipboard.readText());
+  assert.ok(shared.startsWith(`Last Track countdown. Winner: ${winner}`), 'share text names the winner');
+  assert.ok(shared.includes(`#12 ${queue[0].title}`) && shared.includes(`#1 ${queue[11].title}`), 'share text is the countdown');
+  assert.ok(shared.includes(`(${queue[11].owner})`), 'share text names who picked');
+
   for (const n of names) {
     const blob = traffic[n].join('\n');
     const afterLock = blob.slice(blob.indexOf('"status":"playing"'));
