@@ -634,7 +634,7 @@ function guideCard(kind, st) {
     'No phone? Use <b>Add a player without a phone</b> and pick their songs for them.',
     `Pick your own ${quota} songs too. The list below shows who's done, e.g. "Tim ${quota - 1}/${quota}".`,
     '<b>Connect Apple Music</b> before you start, with the Apple ID that has the subscription.',
-    'Press <b>GO!</b> to shuffle. After each song is revealed, tap <b>Play next song</b>.',
+    'Press <b>GO!</b> to shuffle and start. Songs then play back to back: the next one starts 15 seconds after each reveal (or tap <b>Play now</b>).',
     'Keep this page open. <b>Peek</b> spoils it for you only; <b>Cancel game</b> ends it for everyone.',
   ] : [
     `Search for a song and tap <b>Add</b>. Pick ${quota}.`,
