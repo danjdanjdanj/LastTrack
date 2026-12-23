@@ -13,7 +13,7 @@
 | Database schema and server API | Done; 25 tests pass on plain Postgres 16 and on Supabase's Postgres image |
 | Player website (`web/`) | Live on GitHub Pages with mock songs; browser tests pass locally and against the hosted project |
 | Browser test host (`web/host.html`) | Done; mock playback, no audio, for testing only |
-| Apple Music search function | Written, not yet run (needs a MusicKit key) |
+| Apple Music search function | Deployed and verified on the hosted project (real AU catalogue, release year shown); website uses it |
 | iOS host app | Not started; needs a Mac (see `docs/IOS_HOST_HANDOFF.md`) |
 | Live updates (Realtime) | Verified on the hosted project: full 4-browser game with polling disabled (`web-tests/e2e-live.mjs`) |
 

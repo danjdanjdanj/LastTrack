@@ -334,7 +334,7 @@ views.lobby = {
       const label = isMine ? 'Added' : taken ? 'Taken' : 'Add';
       return `<li class="row">
         ${artwork(s.artworkUrl, s.title)}
-        <div class="grow"><div class="ellipsis"><b>${esc(s.title)}</b></div><div class="muted small ellipsis">${esc(s.artist)}${s.durationMs ? ` · ${fmtClock(s.durationMs)}` : ''}</div></div>
+        <div class="grow"><div class="ellipsis"><b>${esc(s.title)}</b></div><div class="muted small ellipsis">${esc(s.artist)}${s.year ? ` · ${s.year}` : ''}${s.durationMs ? ` · ${fmtClock(s.durationMs)}` : ''}</div></div>
         <button class="small ${isMine || taken ? '' : 'primary'}" data-action="add" data-id="${esc(s.id)}" ${isMine || taken || full ? 'disabled' : ''}>${label}</button>
       </li>`;
     }).join('');

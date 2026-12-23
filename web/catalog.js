@@ -1,5 +1,5 @@
 // Song search behind one interface so the mock and Apple Music are interchangeable.
-//   search(term) -> Promise<[{ id, title, artist, durationMs, artworkUrl }]>
+//   search(term) -> Promise<[{ id, title, artist, year, durationMs, artworkUrl }]>
 // `id` must be the Apple Music catalogue song ID (digits).
 
 const MOCK_ARTISTS = [

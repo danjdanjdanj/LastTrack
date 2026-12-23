@@ -51,6 +51,7 @@ type AppleSong = {
     name?: string;
     artistName?: string;
     durationInMillis?: number;
+    releaseDate?: string;
     artwork?: { url?: string };
     playParams?: unknown;
   };
@@ -82,6 +83,8 @@ Deno.serve(async (req) => {
         title: s.attributes!.name!,
         artist: s.attributes!.artistName!,
         durationMs: s.attributes!.durationInMillis ?? null,
+        // Release year, shown to help with "released the year you were born".
+        year: /^\d{4}/.test(s.attributes!.releaseDate ?? '') ? Number(s.attributes!.releaseDate!.slice(0, 4)) : null,
         artworkUrl: s.attributes!.artwork?.url?.replace('{w}', '160').replace('{h}', '160') ?? null,
       }));
     return json({ songs });

@@ -3,7 +3,7 @@
 window.LAST_TRACK_CONFIG = {
   supabaseUrl: 'https://mqvekdrqxxwyhsudfxyy.supabase.co',
   supabaseAnonKey: 'sb_publishable_wRHmy29B8vdoeye6C6tXuw_aUzo760p',
-  catalog: 'mock', // switch to 'apple' once the Apple Music search function has its key
+  catalog: 'apple', // real Apple Music search (AU); 'mock' for offline testing
   realtime: true,  // live updates; polling every pollMs is the fallback
   pollMs: 10000,
 };
