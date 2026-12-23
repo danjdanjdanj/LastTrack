@@ -435,6 +435,7 @@ views.game = {
     <div class="card"><ul class="list board" id="board"></ul></div>
     <h2>Played so far</h2>
     <div class="card"><ul class="list" id="history"></ul></div>
+    <div id="peekArea"></div>
     <div id="cancelArea"></div>`,
   update: () => {
     const st = ui.state;
@@ -512,6 +513,44 @@ function countdownText(st) {
   return [`Last Track countdown. Winner: ${st.winner?.nickname || '?'}`, '', ...lines].join('\n');
 }
 
+// Host only: peek at what's still to come, after a spoiler warning.
+function peekArea() {
+  const el = $('peekArea');
+  if (!el || !ui.seat?.is_host) return;
+  const mode = ui.peek ? 'list' : ui.confirmPeek ? 'confirm' : 'link';
+  if (mode === 'link') {
+    if (el.dataset.mode !== 'link') el.innerHTML = '<button class="link" data-action="askPeek">Peek at what\'s coming</button>';
+  } else if (mode === 'confirm') {
+    if (el.dataset.mode !== 'confirm') el.innerHTML = `<div class="card warn" role="alertdialog">
+        <p><b>Are you sure you want to ruin the surprise for yourself?</b></p>
+        <p class="muted small">Only you will see it. Players never do.</p>
+        <button class="primary block" data-action="doPeek">Yes, show me</button>
+        <button class="block" data-action="noPeek">No, keep it a surprise</button>
+      </div>`;
+  } else {
+    const st = ui.state;
+    const pos = st.now_playing?.position ?? st.history.length + 1;
+    if (ui.peekPos !== pos && !ui.peekLoading) refreshPeek(pos);
+    el.innerHTML = `<h2>Still to come <span class="muted small">(only you can see this)</span></h2>
+      <div class="card"><ul class="list">${ui.peek.map((x) => `<li class="row">
+        <span class="countno">#${countdownNo(x.position, st.total_tracks)}</span>
+        <div class="grow"><div class="ellipsis"><b>${esc(x.title)}</b>${x.is_current ? ' <span class="muted small">now</span>' : ''}</div>
+          <div class="muted small ellipsis">${esc(x.artist)} · picked by <b>${esc(x.owner_nickname)}</b></div>
+          ${categoryLine(x)}</div>
+      </li>`).join('') || '<li class="muted">Nothing left.</li>'}</ul></div>
+      <button class="block" data-action="hidePeek">Hide</button>`;
+  }
+  el.dataset.mode = mode;
+}
+
+async function refreshPeek(pos) {
+  ui.peekLoading = true;
+  try {
+    ui.peek = await rpc('host_peek_upcoming', { p_room_id: ui.roomId });
+    ui.peekPos = pos;
+  } catch (e) { toast(friendly(e)); } finally { ui.peekLoading = false; if (ui.peek) peekArea(); }
+}
+
 function cancelArea() {
   const el = $('cancelArea');
   if (!el || !ui.seat?.is_host) return;
@@ -546,6 +585,7 @@ function render() {
     if (key === 'lobby') wireSearch();
   }
   views[key].update?.();
+  peekArea();
   cancelArea();
 }
 
@@ -697,6 +737,15 @@ const actions = {
     await navigator.clipboard.writeText(text);
     toast('Countdown copied. Paste it into the group chat.');
   },
+  async askPeek() { ui.confirmPeek = true; },
+  async noPeek() { ui.confirmPeek = false; },
+  async doPeek() {
+    ui.confirmPeek = false;
+    const pos = ui.state.now_playing?.position ?? ui.state.history.length + 1;
+    ui.peek = await rpc('host_peek_upcoming', { p_room_id: ui.roomId });
+    ui.peekPos = pos;
+  },
+  async hidePeek() { ui.peek = null; ui.peekPos = null; },
   async askCancel() { ui.confirmCancel = true; },
   async keepGame() { ui.confirmCancel = false; },
   async doCancel() {

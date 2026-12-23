@@ -46,6 +46,10 @@
 
 **Cancel game:** the host can cancel at any point. They must type "yes" under "Are you REALLY sure you want to cancel the awesomeness?". Everyone sees "Game cancelled"; songs not yet revealed (including the one interrupted) are deleted and never revealed; played songs stay in the history. Purged 48 hours later.
 
+**Leaderboard:** during play each player shows songs played, e.g. "Tim 3/5" (approved: this reveals how many each has left). Only revealed songs count.
+
+**Host peek:** the host can choose to see the rest of the countdown with owners, after a spoiler warning. It is returned only by `host_peek_upcoming` to the host; it is never in the shared live state, so players can't receive it. This deliberately relaxes the brief's "not even the host" rule, at the host's own choice.
+
 **Countdown:** songs are numbered like a radio countdown. The first song played is #N and the last (the winner's) is Number 1.
 
 **Conventions:**

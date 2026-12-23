@@ -242,6 +242,20 @@ try {
     assert.ok(!stage.includes('A cover version') && !stage.includes('Colour in the title'), 'categories hidden while playing');
     assert.ok(stage.includes(`#${13 - i}`), 'countdown number shown');
     if (i === 1) { await shot(players[0], '4-player-now-playing'); }
+    if (i === 2) {
+      // Host peek: warning first, then the rest of the countdown with owners, host only.
+      await host.click('[data-action=askPeek]');
+      await host.waitForSelector('#peekArea .warn');
+      assert.ok((await host.textContent('#peekArea')).includes('Are you sure you want to ruin the surprise for yourself?'));
+      await host.click('[data-action=doPeek]');
+      await host.waitForFunction((n) => document.querySelectorAll('#peekArea li').length === n, 12 - i + 1);
+      const peekText = await host.textContent('#peekArea');
+      for (const q of queue.slice(i - 1)) assert.ok(peekText.includes(q.title) && peekText.includes(q.owner), `peek shows ${q.title}`);
+      await shot(host, '4b-host-peek');
+      assert.equal(await players[0].$('#peekArea [data-action]'), null, 'players get no peek');
+      await host.click('[data-action=hidePeek]');
+      await host.waitForSelector('[data-action=askPeek]');
+    }
 
     // Privacy: no player's browser has received any song still to come (except their own).
     for (const n of names) {
