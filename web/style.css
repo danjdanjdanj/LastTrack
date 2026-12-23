@@ -206,3 +206,9 @@ a.button.primary { background: var(--accent); color: var(--accent-text); }
 
 /* Past countdowns */
 button.rowbtn { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; background: none; border: 0; padding: 4px 0; font-weight: 500; }
+
+/* Auto-play */
+.autonext { margin: 0 0 4px; font-size: 17px; }
+.autonext b { font-variant-numeric: tabular-nums; color: var(--accent); }
+.autotoggle { margin-top: 12px; font-weight: 500; gap: 10px; align-items: flex-start; }
+.autotoggle input { width: 20px; height: 20px; flex: none; accent-color: var(--accent); margin-top: 2px; }

@@ -21,6 +21,10 @@ const catalog = cfg.catalog === 'apple' ? new AppleMusicProxyCatalog(sb) : new M
 // Host page with real playback: Apple Music plays in the browser (see player.js).
 const WEB_PLAYBACK = TEST_HOST && cfg.playback === 'musickit';
 const player = WEB_PLAYBACK ? new WebMusicPlayer(sb) : null;
+// Auto-play: after each reveal, wait this long (so everyone sees who picked it), then
+// start the next song without the host tapping. On by default; the host can turn it off.
+const REVEAL_HOLD_MS = cfg.revealHoldMs || 15000;
+const autoPlayOn = () => { try { return localStorage.getItem('lt-autoplay') !== '0'; } catch { return true; } };
 
 const app = document.getElementById('app');
 const toastEl = document.getElementById('toast');
@@ -744,6 +748,7 @@ function tick() {
     $('bar').style.width = np.duration_ms ? `${Math.min(100, (el / np.duration_ms) * 100)}%` : '0%';
   }
   if (TEST_HOST && !WEB_PLAYBACK) mockPlayerTick();
+  autoPlayTick();
 }
 setInterval(tick, 1000);
 
@@ -788,14 +793,35 @@ function hostControls(st) {
   } else if (WEB_PLAYBACK && ui.needsTap && ['playing', 'paused'].includes(st.phase)) {
     inner = b('startAudio', 'Tap to start the song', 'primary block');
   } else if (st.phase === 'ready') inner = b('play', 'Play first song', 'primary block');
-  else if (st.phase === 'reveal') inner = b('play', 'Play next song', 'primary block');
+  else if (st.phase === 'reveal' && WEB_PLAYBACK && autoPlayOn()) {
+    inner = `<p class="center autonext">Next song in <b id="autoNext">${Math.ceil(autoWaitLeft(st) / 1000)}</b>s</p>${b('play', 'Play now', 'primary block')}`;
+  } else if (st.phase === 'reveal') inner = b('play', 'Play next song', 'primary block');
   else if (st.phase === 'playing' && WEB_PLAYBACK && ui.mkPosition !== np?.position) {
     inner = b('play', 'Continue playing', 'primary block'); // e.g. after reloading the page
   } else if (st.phase === 'playing') inner = `<div class="row">${b('pause', 'Pause')}${b('fail', WEB_PLAYBACK ? 'Song won\'t play' : 'Simulate playback failure', 'small')}</div>`;
   else if (st.phase === 'paused') inner = b('resume', 'Resume', 'primary block');
   else if (st.phase === 'failed') inner = `<div class="row">${b('play', 'Retry', 'primary')}${b('unplayable', 'Mark as unplayable')}</div>`;
   const note = WEB_PLAYBACK ? 'Host controls · Apple Music plays here. Keep this page open.' : 'Host controls (mock playback, no audio)';
-  return `<div class="card"><p class="muted small">${note}</p>${inner}</div>`;
+  const auto = WEB_PLAYBACK ? `<label class="row autotoggle"><input type="checkbox" id="autoPlay" ${autoPlayOn() ? 'checked' : ''}>
+      <span>Play songs back to back <span class="muted small">(next one starts ${REVEAL_HOLD_MS / 1000}s after each reveal)</span></span></label>` : '';
+  return `<div class="card"><p class="muted small">${note}</p>${inner}${auto}</div>`;
+}
+
+// How long until auto-play starts the next song (counted from when this reveal appeared).
+function autoWaitLeft(st) {
+  const pos = st.last_reveal?.position;
+  if (ui.autoRevealPos !== pos) { ui.autoRevealPos = pos; ui.autoRevealAt = performance.now(); }
+  return Math.max(0, REVEAL_HOLD_MS - (performance.now() - ui.autoRevealAt));
+}
+function autoPlayTick() {
+  const st = ui.state;
+  if (!WEB_PLAYBACK || !ui.seat?.is_host || st?.phase !== 'reveal' || !autoPlayOn() || !player.authorized) return;
+  const left = autoWaitLeft(st);
+  if ($('autoNext')) $('autoNext').textContent = Math.ceil(left / 1000);
+  if (left <= 0 && !ui.busy && !ui.autoStarting) {
+    ui.autoStarting = true;
+    withBusy(() => playCurrent()).finally(() => { ui.autoStarting = false; });
+  }
 }
 
 // Web playback: ask the server for the current (or next) song and play exactly that one.
@@ -1026,6 +1052,12 @@ app.addEventListener('click', (e) => {
 
 app.addEventListener('change', (e) => {
   const t = e.target;
+  if (t.id === 'autoPlay') {
+    try { localStorage.setItem('lt-autoplay', t.checked ? '1' : '0'); } catch { /* private mode */ }
+    if (t.checked) ui.autoRevealAt = performance.now(); // fresh 15 s from now
+    render();
+    return;
+  }
   if (t.dataset.tagSong) {
     if (ui.busy) { t.checked = !t.checked; return; } // ignore taps while saving
     withBusy(() => actions.tag(t.dataset.tagSong, t.dataset));

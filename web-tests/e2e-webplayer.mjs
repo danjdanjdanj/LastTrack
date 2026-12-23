@@ -23,7 +23,7 @@ const env = Object.fromEntries(out.split('\n').filter((l) => l.includes('=')).ma
 }));
 const psql = (sql) => execFileSync('psql', [DB, '-At', '-c', sql], { encoding: 'utf8' }).trim();
 
-const cfgJs = `window.LAST_TRACK_CONFIG = ${JSON.stringify({ supabaseUrl: env.API_URL, supabaseAnonKey: env.ANON_KEY, catalog: 'mock', playback: 'musickit', realtime: !process.env.NO_REALTIME, pollMs: process.env.NO_REALTIME ? 700 : 10000 })};`;
+const cfgJs = `window.LAST_TRACK_CONFIG = ${JSON.stringify({ supabaseUrl: env.API_URL, supabaseAnonKey: env.ANON_KEY, catalog: 'mock', playback: 'musickit', revealHoldMs: 2000, realtime: !process.env.NO_REALTIME, pollMs: process.env.NO_REALTIME ? 700 : 10000 })};`;
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
 const server = await new Promise((resolve) => {
   const s = http.createServer((req, res) => {
@@ -181,7 +181,20 @@ try {
       assert.equal(phase(), 'reveal');
       await host.waitForTimeout(500);
       assert.equal(await host.evaluate(() => window.__mk.plays), playsBefore, 'nothing plays after the song ends');
-      await host.click('[data-action=play]');
+      if (i === 4) {
+        // Auto-play: the next song starts by itself after the reveal hold (2 s in this test).
+        assert.match(await host.textContent('#hostControls'), /Next song in \d+s/);
+        await host.waitForFunction((n) => window.__mk.plays > n, playsBefore, { timeout: 8000 });
+      } else if (i === 5) {
+        // Auto-play off: waits for the host.
+        await host.uncheck('#autoPlay');
+        await host.waitForTimeout(3000);
+        assert.equal(phase(), 'reveal', 'no auto-play when switched off');
+        assert.match(await host.textContent('[data-action=play]'), /Play next song/);
+        await host.click('[data-action=play]');
+      } else {
+        await host.click('[data-action=play]'); // "Play now" skips the wait
+      }
     }
   }
   await tim.waitForSelector('.banner .who', { timeout: 15000 });

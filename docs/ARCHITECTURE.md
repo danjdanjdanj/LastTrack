@@ -54,6 +54,8 @@
 
 **Players without a phone:** the host can add a guest by name and pick their songs on the host's device (`host_add_guest`, then the usual nomination RPCs with `p_as`). Guests follow the same rules (quota, duplicates, categories, nothing after GO). The host necessarily sees a guest's songs; nobody else does.
 
+**Auto-play (website host):** after each reveal the host page waits 15 seconds ("Next song in 15s", with Play now), then starts the next song itself. On by default; the host can untick "Play songs back to back". This relaxes the brief's "host confirms Play next" rule, at the user's request. Songs are still never skipped: each plays in full and is revealed before the next.
+
 **Countdown:** songs are numbered like a radio countdown. The first song played is #N and the last (the winner's) is Number 1.
 
 **Conventions:**
