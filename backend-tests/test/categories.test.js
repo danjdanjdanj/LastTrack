@@ -13,7 +13,7 @@ const EMMA = [
 
 async function room(categories = EMMA, quota = 3) {
   const host = newUser();
-  const r = await host.rpc('create_room', { p_nickname: 'Emma', p_song_quota: quota, p_categories: categories });
+  const r = await host.rpc('create_room', { p_nickname: 'Emma', p_song_quota: quota, p_categories: categories, p_reveal_at: 'end' });
   const p = newUser();
   await p.rpc('join_room', { p_code: r.code, p_nickname: 'Tim' });
   return { roomId: r.room_id, code: r.code, host, p };

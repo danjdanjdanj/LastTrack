@@ -134,6 +134,8 @@ try {
     assert.deepEqual(q, { song: order[i - 1], startPlaying: false }, `queue holds only song ${i}`);
     assert.equal(await host.evaluate(() => window.__mk.autoplay), false, 'Apple autoplay off');
     assert.equal(phase(), 'playing');
+    // Default: who picked it shows as the song starts (Tim's screen).
+    await tim.waitForFunction(() => /Picked by (Emma|Tim)/.test(document.querySelector('#stage')?.textContent || ''));
     if (i === 1) {
       // The on-screen timer keeps counting up across the polling refreshes (700 ms here).
       const secs = async () => { const [m, ss] = (await host.textContent('#elapsed')).split(':').map(Number); return m * 60 + ss; };

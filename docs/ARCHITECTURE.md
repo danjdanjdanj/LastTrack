@@ -58,6 +58,8 @@
 
 **Skip song (host):** ends the current song early after a confirm; it is revealed with its owner, counts as played and shows as "skipped" (`host_skip_track`). Relaxes the brief's "no skipping" rule, host only, at the user's request.
 
+**When owners are shown:** chosen per game. "As the song starts" (default, like the paper countdown) adds the current song's owner and categories to `now_playing`; "When the song ends" keeps the original suspense. Songs still to come are private either way. Games created before this change keep "when it ends".
+
 **Countdown:** songs are numbered like a radio countdown. The first song played is #N and the last (the winner's) is Number 1.
 
 **Conventions:**

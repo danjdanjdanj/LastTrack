@@ -85,6 +85,8 @@ try {
   await host.fill('#customCat', 'Colour in the title');
   await host.click('[data-action=addCustomCat]');
   await host.waitForFunction(() => document.querySelector('#catRows').textContent.includes('Colour in the title'));
+  assert.equal(await host.isChecked('input[name=revealAt][value=start]'), true, 'reveal as it starts by default');
+  await host.check('input[name=revealAt][value=end]');
   await shot(host, '0-host-create');
   await host.click('button[type=submit]');
   await host.waitForSelector('#search');

@@ -71,9 +71,9 @@ export function song(overrides = {}) {
 }
 
 // Host + (n-1) players; with fill, every player nominates `quota` unique songs.
-export async function setupLobby(nPlayers = 4, quota = 3, { fill = true } = {}) {
+export async function setupLobby(nPlayers = 4, quota = 3, { fill = true, revealAt = 'end' } = {}) {
   const host = newUser();
-  const created = await host.rpc('create_room', { p_nickname: 'Host', p_song_quota: quota });
+  const created = await host.rpc('create_room', { p_nickname: 'Host', p_song_quota: quota, p_reveal_at: revealAt });
   const roomId = created.room_id;
   const players = [{ user: host, seat: created, songs: [] }];
   for (let i = 1; i < nPlayers; i++) {

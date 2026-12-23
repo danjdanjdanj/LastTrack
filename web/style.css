@@ -212,3 +212,8 @@ button.rowbtn { display: flex; align-items: center; gap: 12px; width: 100%; text
 .autonext b { font-variant-numeric: tabular-nums; color: var(--accent); }
 .autotoggle { margin-top: 12px; font-weight: 500; gap: 10px; align-items: flex-start; }
 .autotoggle input { width: 20px; height: 20px; flex: none; accent-color: var(--accent); margin-top: 2px; }
+.nowowner { margin: 6px 0 2px; font-size: 16px; }
+.nowowner b { color: var(--accent); }
+
+#hostControls .row { flex-wrap: wrap; }
+#hostControls .row button { white-space: nowrap; }

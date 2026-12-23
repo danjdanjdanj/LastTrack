@@ -78,7 +78,7 @@ test('full game never exposes unplayed nominations, owners, order or per-player 
   const ownerOf = new Map();
   for (const p of players) for (const s of p.songs) ownerOf.set(s.p_song_id, p.seat.participant_id);
 
-  const TOP = ['room_id', 'code', 'status', 'phase', 'song_quota', 'categories', 'storefront', 'host_participant_id',
+  const TOP = ['room_id', 'code', 'status', 'phase', 'song_quota', 'reveal_at', 'categories', 'storefront', 'host_participant_id',
     'players', 'total_tracks', 'remaining_count', 'remaining_ms', 'remaining_is_estimate',
     'now_playing', 'last_reveal', 'history', 'winner', 'rematch_code', 'revision'].sort();
   const PLAYER = ['id', 'nickname', 'is_host', 'is_guest', 'submitted_count', 'complete', 'played_count', 'status'].sort();
@@ -174,4 +174,25 @@ test('per-player status only changes when a final track is revealed', async () =
   assert.equal(final.winner.id, winnerId, 'owner of the final track wins');
   assert.equal(final.history.length, 9);
   assert.equal(final.remaining_count, 0);
+});
+
+test('reveal as the song starts: owner of the current song only, never songs to come', async () => {
+  const { roomId, host, players } = await setupLobby(3, 3, { revealAt: 'start' });
+  const ownerOf = new Map();
+  for (const p of players) {
+    for (const m of await p.user.rpc('my_nominations', { p_room_id: roomId })) ownerOf.set(m.song_id, p.seat.participant_id);
+  }
+  await host.rpc('lock_room', { p_room_id: roomId });
+  for (let i = 1; i <= 9; i++) {
+    const play = await host.rpc('host_play', { p_room_id: roomId });
+    const st = await players[1].user.state(roomId);
+    assert.equal(st.reveal_at, 'start');
+    assert.equal(st.now_playing.owner_id, ownerOf.get(play.song_id), 'current owner shown');
+    assert.ok(typeof st.now_playing.owner_nickname === 'string' && Array.isArray(st.now_playing.categories));
+    const json = JSON.stringify(st);
+    const revealed = new Set([...st.history.map((h) => h.song_id), play.song_id]);
+    for (const id of ownerOf.keys()) if (!revealed.has(id)) assert.ok(!json.includes(id), 'future song not leaked');
+    await fastForward(roomId);
+    await host.rpc('host_complete_track', { p_room_id: roomId, p_position: i });
+  }
 });

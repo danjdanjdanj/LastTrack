@@ -288,6 +288,13 @@ views.create = {
           <button type="button" class="small" data-action="addCustomCat">Add</button>
         </div>
       </div>
+      <label>Show who picked each song</label>
+      <div class="choice">
+        <label class="opt"><input type="radio" name="revealAt" value="start" checked>
+          <span><b>As the song starts</b><br><span class="muted small">Like a paper countdown</span></span></label>
+        <label class="opt"><input type="radio" name="revealAt" value="end">
+          <span><b>When the song ends</b><br><span class="muted small">"Whose is it?" suspense while it plays</span></span></label>
+      </div>
       <button class="primary block" type="submit">Create game</button>
     </form>
     <div id="past"></div>`,
@@ -548,7 +555,9 @@ views.game = {
           <p class="muted small grow" style="text-align:right">${st.phase === 'paused' ? 'Paused' : 'Now playing'} · track ${np.position} of ${st.total_tracks}</p></div>
         <div class="row">${artwork(np.artwork_url, np.title, true)}
           <div class="grow"><div style="font-size:20px;font-weight:750">${esc(np.title)}</div><div class="muted">${esc(np.artist)}</div>
-          <p class="muted small">Whose is it? Revealed when it finishes.</p></div></div>
+          ${np.owner_nickname
+            ? `<p class="nowowner">Picked by <b>${esc(np.owner_nickname)}</b></p>${categoryLine(np)}`
+            : '<p class="muted small">Whose is it? Revealed when it finishes.</p>'}</div></div>
         <div class="progress"><div id="bar"></div></div>
         <div class="times"><span id="elapsed"></span><span>${np.duration_ms ? fmtClock(np.duration_ms) : '–'}</span></div>
       </div>`;
@@ -1116,7 +1125,7 @@ app.addEventListener('submit', (e) => {
       return;
     }
     withBusy(async () => {
-      const seat = await rpc('create_room', { p_nickname: nick, p_song_quota: quota, p_categories: categories });
+      const seat = await rpc('create_room', { p_nickname: nick, p_song_quota: quota, p_categories: categories, p_reveal_at: form.get('revealAt') || 'start' });
       store.set('nickname', nick);
       await enterRoom({ ...seat, nickname: nick });
     });

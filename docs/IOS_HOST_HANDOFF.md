@@ -6,7 +6,7 @@ For a Claude Code session running on a Mac with Xcode 16+. Read `docs/ARCHITECTU
 
 Only the host uses the app. Players use the website in `web/`. Build the smallest SwiftUI app (iOS 17+) that does the following:
 
-1. **Create:** nickname; songs per player 3, 4 or 5 (default 5); then **categories**: first option and default "No categories", otherwise tick presets, set each Required or Optional, and add custom ones (same presets as `CATEGORY_PRESETS` in `web/app.js`) → `create_room(p_nickname, p_song_quota, p_categories)` where `p_categories` is `[{"label": "...", "required": true}]`.
+1. **Create:** nickname; songs per player 3, 4 or 5 (default 5); then **categories**: first option and default "No categories", otherwise tick presets, set each Required or Optional, and add custom ones (same presets as `CATEGORY_PRESETS` in `web/app.js`) → `create_room(p_nickname, p_song_quota, p_categories)` where `p_categories` is `[{"label": "...", "required": true}]`. Then **Show who picked each song**: As the song starts (default) / When the song ends → `p_reveal_at: 'start' | 'end'`; with 'start', `now_playing` includes `owner_nickname` and `categories`.
 2. **Lobby:**
    - a. Show the game code and a QR code (CoreImage `CIQRCodeGenerator`) for `<WEB_URL>/index.html?code=CODE`.
    - b. Host picks their own songs using MusicKit search (AU storefront), calling `add_nomination` / `remove_nomination` / `my_nominations`, and tags them with `set_nomination_categories` when the game has categories.
