@@ -12,6 +12,8 @@
 
 const STOREFRONT = 'au';
 const TOKEN_TTL_S = 60 * 60 * 12; // well under Apple's 6-month maximum
+// The host page may sit open for days while players pick, so its token lasts a week.
+const PLAYER_TOKEN_TTL_S = 60 * 60 * 24 * 7;
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -35,7 +37,7 @@ async function developerToken(origins?: string[]): Promise<string> {
   const now = Math.floor(Date.now() / 1000);
   const ck = origins ? 'player' : 'api';
   const cached = cache[ck];
-  if (cached && cached.exp - 300 > now) return cached.token;
+  if (cached && cached.exp - (origins ? 60 * 60 * 24 : 300) > now) return cached.token;
   const teamId = Deno.env.get('APPLE_MUSIC_TEAM_ID');
   const keyId = Deno.env.get('APPLE_MUSIC_KEY_ID');
   const pem = Deno.env.get('APPLE_MUSIC_PRIVATE_KEY');
@@ -43,7 +45,7 @@ async function developerToken(origins?: string[]): Promise<string> {
 
   const der = Uint8Array.from(atob(pem.replace(/-----[^-]+-----/g, '').replace(/\s+/g, '')), (c) => c.charCodeAt(0));
   const key = await crypto.subtle.importKey('pkcs8', der, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
-  const exp = now + TOKEN_TTL_S;
+  const exp = now + (origins ? PLAYER_TOKEN_TTL_S : TOKEN_TTL_S);
   const unsigned = `${b64url(JSON.stringify({ alg: 'ES256', kid: keyId }))}.${b64url(JSON.stringify({ iss: teamId, iat: now, exp, ...(origins ? { origin: origins } : {}) }))}`;
   // WebCrypto returns the raw r||s signature, which is what JWS ES256 expects.
   const sig = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, key, new TextEncoder().encode(unsigned));
