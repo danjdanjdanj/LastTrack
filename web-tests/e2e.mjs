@@ -142,7 +142,7 @@ try {
   await shot(players[0], '1b-player-untagged');
   await tag(host);
   await tag(players[0]);
-  await players[0].waitForFunction(() => document.querySelectorAll('#rules .tick.on').length === 2);
+  await players[0].waitForFunction(() => document.querySelectorAll('#rules .catstate.done').length === 2);
   await shot(players[0], '1c-player-tagged');
 
   // Host sees per-player counts and GO stays disabled until everyone is full.

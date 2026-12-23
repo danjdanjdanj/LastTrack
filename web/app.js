@@ -407,9 +407,8 @@ views.lobby = {
       $('rules').innerHTML = `<p><b>This game's categories</b></p>
         <p class="muted small">Between your ${quota} songs, cover each required category. Tick the boxes under each song.</p>
         <ul class="list">${st.categories.map((c) => `<li class="row">
-          <span class="tick ${covered.has(c.id) ? 'on' : ''}" aria-hidden="true">${covered.has(c.id) ? '✓' : ''}</span>
           <span class="grow">${esc(c.label)}${c.required ? '' : ' <span class="muted small">(optional)</span>'}</span>
-          <span class="sr">${covered.has(c.id) ? 'covered' : 'not yet covered'}</span>
+          <span class="catstate ${covered.has(c.id) ? 'done' : ''}">${covered.has(c.id) ? '✓ covered' : c.required ? 'needed' : ''}</span>
         </li>`).join('')}</ul>`;
     }
 
