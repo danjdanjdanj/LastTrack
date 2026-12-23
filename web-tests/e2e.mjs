@@ -216,7 +216,8 @@ try {
   await host.click('#startWarn [data-action=goForce]');
   await host.waitForSelector('#stage .card');
   await kev.waitForFunction(() => document.body.textContent.includes('You sat this one out'));
-  assert.ok((await kev.textContent('#chips')).includes('Kev · SAT OUT'));
+  await kev.waitForSelector('#board');
+  assert.match(await kev.textContent('#board'), /Kev\s*you\s*SAT OUT/);
   await shot(kev, '3c-kev-sat-out');
   for (const p of players) await p.waitForSelector('#left');
   const roomId = psql(`select id from private.rooms where code='${code}'`);
@@ -261,6 +262,11 @@ try {
       const reveal = await players[2].textContent('#stage');
       assert.ok(reveal.includes(queue[i - 1].owner), `reveal names ${queue[i - 1].owner}`);
       for (const label of tagged.get(queue[i - 1].title) || []) assert.ok(reveal.includes(label), `reveal shows category ${label}`);
+      // Leaderboard tallies revealed songs per player.
+      const owner = queue[i - 1].owner;
+      const n = queue.slice(0, i).filter((q) => q.owner === owner).length;
+      await players[0].waitForFunction(([o, c]) => [...document.querySelectorAll('#board li')]
+        .some((li) => li.querySelector('.name').textContent.startsWith(o) && li.querySelector('.tally').textContent === `${c}/3`), [owner, n]);
       assert.ok(reveal.includes(`Number ${13 - i} was`), 'reveal uses countdown number');
       if (i === 1) await shot(players[2], '5-player-reveal');
       await host.click('[data-action=play]');

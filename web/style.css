@@ -182,3 +182,10 @@ ul.plain { margin: 0; padding-left: 18px; }
 #cancelArea .warn button.block { margin-top: 4px; }
 button.link { background: none; border: 0; color: var(--muted); font-weight: 600; font-size: 14px; text-decoration: underline; padding: 8px; }
 button.danger:not(.link) { background: #c62828; color: #fff; border-color: transparent; }
+
+/* Leaderboard */
+.board li { gap: 12px; }
+.board .name { font-weight: 650; }
+.board .tally { font-variant-numeric: tabular-nums; font-weight: 700; min-width: 3ch; text-align: right; }
+.board li.isout .name, .board li.isout .tally { color: var(--out); text-decoration: line-through; }
+.board .pill { text-decoration: none; min-width: 64px; text-align: center; }

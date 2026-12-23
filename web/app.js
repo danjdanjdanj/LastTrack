@@ -389,11 +389,17 @@ views.lobby = {
   },
 };
 
-function playersChips(st) {
+// Like the paper tally: each player's songs played so far, crossed out once they're out.
+function leaderboard(st) {
   return st.players.map((p) => {
-    const cls = p.status === 'winner' ? 'win' : p.status === 'in' ? 'in' : 'out';
-    const label = { winner: 'winner', out: 'out', sat_out: 'sat out' }[p.status] || 'in';
-    return `<span class="pill ${cls}" title="${label}">${esc(p.nickname)} · ${label.toUpperCase()}</span>`;
+    const tag = { in: 'IN', out: 'OUT', winner: 'WINNER', sat_out: 'SAT OUT' }[p.status] || 'IN';
+    const count = p.status === 'sat_out' ? '' : `${p.played_count ?? 0}/${st.song_quota}`;
+    const me = p.id === ui.seat.participant_id ? ' <span class="muted small">you</span>' : '';
+    return `<li class="row ${p.status === 'out' || p.status === 'sat_out' ? 'isout' : ''}">
+      <span class="grow name">${esc(p.nickname)}${me}</span>
+      <span class="tally">${count}</span>
+      <span class="pill ${p.status === 'winner' ? 'win' : p.status === 'in' ? 'in' : 'out'}">${tag}</span>
+    </li>`;
   }).join('');
 }
 
@@ -425,8 +431,8 @@ views.game = {
       <div class="stat"><span class="muted small">Tracks left</span><b id="left"></b></div>
       <div class="stat"><span class="muted small">Time left</span><b id="timeLeft"></b></div>
     </div>
-    <h2>Players</h2>
-    <div class="chips" id="chips"></div>
+    <h2>Leaderboard</h2>
+    <div class="card"><ul class="list board" id="board"></ul></div>
     <h2>Played so far</h2>
     <div class="card"><ul class="list" id="history"></ul></div>
     <div id="cancelArea"></div>`,
@@ -463,7 +469,7 @@ views.game = {
     $('stage').innerHTML = stage;
     $('hostControls').innerHTML = TEST_HOST ? hostControls(st) : '';
     $('left').textContent = st.remaining_count;
-    $('chips').innerHTML = playersChips(st);
+    $('board').innerHTML = leaderboard(st);
     $('history').innerHTML = st.history.length ? historyItems([...st.history].reverse(), st.total_tracks) : '<li class="muted">Nothing yet.</li>';
     tick();
   },
