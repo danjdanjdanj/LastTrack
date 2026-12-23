@@ -189,3 +189,7 @@ button.danger:not(.link) { background: #c62828; color: #fff; border-color: trans
 .board .tally { font-variant-numeric: tabular-nums; font-weight: 700; min-width: 3ch; text-align: right; }
 .board li.isout .name, .board li.isout .tally { color: var(--out); text-decoration: line-through; }
 .board .pill { text-decoration: none; min-width: 64px; text-align: center; }
+
+/* Link styled as a button (Open in Apple Music) */
+a.button { display: block; text-align: center; text-decoration: none; font-weight: 650; border-radius: 10px; padding: 14px; font-size: 17px; margin: 4px 0 8px; }
+a.button.primary { background: var(--accent); color: var(--accent-text); }

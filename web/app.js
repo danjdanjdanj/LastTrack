@@ -5,6 +5,10 @@ import { MockCatalog, AppleMusicProxyCatalog } from './catalog.js';
 // ---------------------------------------------------------------------------
 
 const cfg = window.LAST_TRACK_CONFIG;
+const REAL_MUSIC = cfg.catalog === 'apple';
+// Extra time before the reveal, since the host starts the song in Apple Music by hand.
+const REVEAL_GRACE_MS = REAL_MUSIC ? 5000 : 750;
+
 const params = new URLSearchParams(location.search);
 // `?seat=` lets one browser hold several independent player sessions (testing only).
 const seatKey = (params.get('seat') || 'main').replace(/[^a-z0-9]/gi, '').slice(0, 20) || 'main';
@@ -642,10 +646,17 @@ function hostControls(st) {
   let inner = '';
   if (st.phase === 'ready') inner = b('play', 'Play first song', 'primary block');
   else if (st.phase === 'reveal') inner = b('play', 'Play next song', 'primary block');
-  else if (st.phase === 'playing') inner = `<div class="row">${b('pause', 'Pause')}${b('fail', 'Simulate playback failure', 'small')}</div>`;
+  else if (st.phase === 'playing') inner = `<div class="row">${b('pause', 'Pause')}${b('fail', REAL_MUSIC ? 'Song won\'t play' : 'Simulate playback failure', 'small')}</div>`;
   else if (st.phase === 'paused') inner = b('resume', 'Resume', 'primary block');
   else if (st.phase === 'failed') inner = `<div class="row">${b('play', 'Retry', 'primary')}${b('unplayable', 'Mark as unplayable')}</div>`;
-  return `<div class="card"><p class="muted small">Host controls (mock playback, no audio)</p>${inner}</div>`;
+  // Real songs: the host plays each one in the Apple Music app; this page keeps the game clock.
+  const np = st.now_playing;
+  const open = REAL_MUSIC && np && ['playing', 'paused', 'failed'].includes(st.phase)
+    ? `<a class="button primary block" href="https://music.apple.com/au/song/${encodeURIComponent(np.song_id)}" target="_blank" rel="noopener">Open in Apple Music</a>
+       <p class="muted small">Start it straight away. Use Pause here if you pause the music. The reveal comes ${REVEAL_GRACE_MS / 1000} seconds after the song's length is up.</p>`
+    : '';
+  const note = REAL_MUSIC ? 'Host controls · play each song in Apple Music' : 'Host controls (mock playback, no audio)';
+  return `<div class="card"><p class="muted small">${note}</p>${open}${inner}</div>`;
 }
 
 async function mockPlayerTick() {
@@ -653,7 +664,7 @@ async function mockPlayerTick() {
   const np = st?.now_playing;
   if (!np || st.phase !== 'playing' || !np.is_running || ui.completing) return;
   const dur = np.duration_ms || 30000;
-  if (liveElapsed() < dur + 750) return;
+  if (liveElapsed() < dur + REVEAL_GRACE_MS) return;
   ui.completing = true;
   try {
     await rpc('host_complete_track', { p_room_id: ui.roomId, p_position: np.position });
