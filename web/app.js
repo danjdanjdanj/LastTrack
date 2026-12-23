@@ -220,14 +220,15 @@ views.join = {
       <label for="nick">Your nickname</label>
       <input id="nick" type="text" maxlength="20" value="${esc(store.get('nickname') || '')}" placeholder="e.g. Tim" required>
       <button class="primary block" type="submit">Join</button>
-    </form>`,
+    </form>
+    <div id="past"></div>`,
 };
 
 views.create = {
   shell: () => `
-    <p class="brand">Last Track · test host</p>
+    <p class="brand">Last Track · host</p>
     <h1>Host a game</h1>
-    <p class="muted small">Browser test host with mock playback (no audio). The real host is the iPhone app.</p>
+    <p class="muted small">${WEB_PLAYBACK ? 'Run the game from this page. Songs play here through Apple Music.' : 'Browser test host with mock playback (no audio).'}</p>
     <form id="createForm" class="card" autocomplete="off">
       <label for="nick">Your nickname</label>
       <input id="nick" type="text" maxlength="20" value="${esc(store.get('nickname') || '')}" required>
@@ -251,7 +252,8 @@ views.create = {
         </div>
       </div>
       <button class="primary block" type="submit">Create game</button>
-    </form>`,
+    </form>
+    <div id="past"></div>`,
   update: () => {
     if (!ui.catDraft) ui.catDraft = CATEGORY_PRESETS.map((c) => ({ ...c, on: false }));
     $('catRows').innerHTML = ui.catDraft.map((c, i) => `<li class="row">
@@ -288,6 +290,24 @@ views.removed = {
     <button class="block" data-action="leave">Join another game</button>`,
 };
 
+function qrSvg(text) {
+  if (!window.qrcode) return '';
+  const qr = window.qrcode(0, 'M');
+  qr.addData(text);
+  qr.make();
+  return qr.createSvgTag({ cellSize: 6, margin: 2, scalable: true, alt: 'QR code', title: 'Scan to join' });
+}
+
+// Share text via the phone's share sheet, or copy it on a computer.
+async function shareOrCopy(data, copiedMsg) {
+  if (navigator.share) {
+    try { await navigator.share(data); } catch (e) { if (e?.name !== 'AbortError') throw e; }
+    return;
+  }
+  await navigator.clipboard.writeText([data.text, data.url].filter(Boolean).join('\n'));
+  toast(copiedMsg);
+}
+
 function shareUrl(code) {
   const base = location.href.replace(/host\.html.*$/, 'index.html').replace(/\?.*$/, '');
   return `${base}?code=${encodeURIComponent(code)}`;
@@ -297,12 +317,18 @@ views.lobby = {
   shell: () => {
     const st = ui.state;
     return `
-    <p class="brand">Last Track${TEST_HOST ? ' · test host' : ''}</p>
+    <p class="brand">Last Track${TEST_HOST ? ' · host' : ''}</p>
     <div class="row">
       <div class="grow"><h1>Pick your songs</h1><p class="muted">Game code <b>${esc(st.code)}</b></p></div>
       <div class="counter" id="myCount" aria-label="Your songs picked"></div>
     </div>
-    ${TEST_HOST ? `<div class="card"><p class="small muted">Players join at</p><p class="small ellipsis"><a id="shareLink" href="${esc(shareUrl(st.code))}" target="_blank" rel="noopener">${esc(shareUrl(st.code))}</a></p><p class="code">${esc(st.code)}</p></div>` : ''}
+    ${TEST_HOST ? `<div class="card invite">
+      <p class="small muted">Invite players: scan, share the link, or use the code</p>
+      <div class="qr" aria-label="QR code to join this game">${qrSvg(shareUrl(st.code))}</div>
+      <p class="code center">${esc(st.code)}</p>
+      <button class="primary block" data-action="shareInvite">Share invite</button>
+      <p class="small ellipsis center"><a id="shareLink" href="${esc(shareUrl(st.code))}" target="_blank" rel="noopener">${esc(shareUrl(st.code))}</a></p>
+    </div>` : ''}
     <p class="muted small">Your picks are secret. Nobody else can see them, not even the host.</p>
     ${st.categories.length ? '<div class="card" id="rules"></div>' : ''}
     <div class="card">
@@ -435,7 +461,7 @@ function historyItems(list, total) {
 
 views.game = {
   shell: () => `
-    <p class="brand">Last Track${TEST_HOST ? ' · test host' : ''}</p>
+    <p class="brand">Last Track${TEST_HOST ? ' · host' : ''}</p>
     ${ui.state.players.find((p) => p.id === ui.seat.participant_id)?.status === 'sat_out'
       ? '<p class="card muted small center">You sat this one out, so you\'re watching. Finish your picks faster next time!</p>' : ''}
     <div id="stage"></div>
@@ -491,12 +517,14 @@ views.game = {
 
 views.result = {
   shell: () => `
-    <p class="brand">Last Track${TEST_HOST ? ' · test host' : ''}</p>
+    <p class="brand">Last Track${TEST_HOST ? ' · host' : ''}</p>
     <div id="banner"></div>
     <button class="block" data-action="share">Share the countdown</button>
     <div id="rematch"></div>
     <h2>The full countdown</h2>
-    <div class="card"><ul class="list" id="history"></ul></div>`,
+    <div class="card"><ul class="list" id="history"></ul></div>
+    <p class="muted small center">Saved on this device under Past countdowns.</p>
+    <button class="block" data-action="leave">Done</button>`,
   update: () => {
     const st = ui.state;
     const last = st.last_reveal;
@@ -506,6 +534,7 @@ views.result = {
       ${last ? `<p class="muted">with Number 1: <b>${esc(last.title)}</b> by ${esc(last.artist)}</p>${categoryLine(last)}` : ''}
     </div>`;
     $('history').innerHTML = historyItems(st.history, st.total_tracks);
+    if (st.status === 'finished') rememberCountdown(st);
     if (ui.seat.is_host) {
       $('rematch').innerHTML = '<button class="primary block" data-action="rematch">Play again</button>';
     } else if (st.rematch_code) {
@@ -516,14 +545,62 @@ views.result = {
   },
 };
 
+const PAST_KEY = 'lt-past-countdowns';
+const fmtDate = (ms) => new Date(ms).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' });
+function loadPast() {
+  try { return JSON.parse(localStorage.getItem(PAST_KEY) || '[]'); } catch { return []; }
+}
+function savePast(list) {
+  try { localStorage.setItem(PAST_KEY, JSON.stringify(list.slice(0, 50))); } catch { /* storage full or private mode */ }
+}
+// Keep a copy of a finished game's countdown on this device (revealed information only).
+function rememberCountdown(st) {
+  const list = loadPast();
+  if (list.some((x) => x.room_id === st.room_id)) return;
+  list.unshift({
+    room_id: st.room_id, code: st.code, saved_at: Date.now(), winner: st.winner?.nickname || '',
+    total_tracks: st.total_tracks, song_quota: st.song_quota, history: st.history,
+  });
+  savePast(list.sort((a, b) => b.saved_at - a.saved_at));
+}
+function pastArea() {
+  const el = $('past');
+  if (!el) return;
+  const list = loadPast();
+  el.innerHTML = list.length ? `<h2>Past countdowns</h2><div class="card"><ul class="list">${list.map((x) => `<li>
+      <button class="rowbtn" data-action="openPast" data-id="${esc(x.room_id)}">
+        <span class="grow"><b>${esc(fmtDate(x.saved_at))}</b><br><span class="muted small">Winner: ${esc(x.winner)} · ${x.history.length} songs</span></span>
+        <span class="muted">›</span>
+      </button></li>`).join('')}</ul></div>` : '';
+}
+
+views.past = {
+  shell: () => {
+    const x = loadPast().find((p) => p.room_id === ui.pastId);
+    if (!x) return '<p class="muted">Not found.</p><button class="block" data-action="closePast">Back</button>';
+    return `
+    <p class="brand">Last Track</p>
+    <button class="link" data-action="closePast">‹ Back</button>
+    <div class="card banner">
+      <p class="muted">${esc(fmtDate(x.saved_at))} · Last track wins</p>
+      <p class="who">${esc(x.winner)}</p>
+    </div>
+    <button class="primary block" data-action="sharePast">Share the countdown</button>
+    <h2>The full countdown</h2>
+    <div class="card"><ul class="list">${historyItems(x.history, x.total_tracks)}</ul></div>
+    <button class="link danger" data-action="deletePast">Delete this countdown from this device</button>`;
+  },
+};
+
 // Plain-text countdown for the group chat: #N down to Number 1, with who picked each song.
-function countdownText(st) {
+function countdownText(st, date = Date.now()) {
   const lines = st.history.map((h) => {
     const cats = h.categories?.length ? ` [${h.categories.join(', ')}]` : '';
     const note = h.outcome === 'unplayable' ? ' (unplayable)' : '';
     return `#${countdownNo(h.position, st.total_tracks)} ${h.title} - ${h.artist} (${h.owner_nickname})${cats}${note}`;
   });
-  return [`Last Track countdown. Winner: ${st.winner?.nickname || '?'}`, '', ...lines].join('\n');
+  const winner = typeof st.winner === 'string' ? st.winner : st.winner?.nickname || '?';
+  return [`Last Track countdown, ${fmtDate(date)}. Winner: ${winner}`, '', ...lines].join('\n');
 }
 
 // Host only: peek at what's still to come, after a spoiler warning.
@@ -587,17 +664,20 @@ function cancelArea() {
 
 function render() {
   let key;
-  if (ui.removed) key = 'removed';
+  if (ui.pastId) key = 'past';
+  else if (ui.removed) key = 'removed';
   else if (!ui.roomId) key = TEST_HOST ? 'create' : 'join';
   else if (!ui.state) key = 'loading';
   else key = { lobby: 'lobby', playing: 'game', finished: 'result', cancelled: 'cancelled' }[ui.state.status];
-  if (key !== ui.viewKey) {
+  if (key !== ui.viewKey || (key === 'past' && ui.pastShown !== ui.pastId)) {
+    ui.pastShown = ui.pastId;
     toastEl.hidden = true; // a message from the previous screen no longer applies
     app.innerHTML = views[key].shell();
     ui.viewKey = key;
     if (key === 'lobby') wireSearch();
   }
   views[key].update?.();
+  if (key === 'join' || key === 'create') pastArea();
   peekArea();
   cancelArea();
 }
@@ -800,16 +880,24 @@ const actions = {
   },
   async goForce() { await startGame(true); },
   async share() {
-    const text = countdownText(ui.state);
     // Called straight from the tap (no await before), as the share sheet requires.
-    if (navigator.share) {
-      try { await navigator.share({ title: 'Last Track countdown', text }); } catch (e) {
-        if (e?.name !== 'AbortError') throw e; // closing the share sheet is fine
-      }
-      return;
-    }
-    await navigator.clipboard.writeText(text);
-    toast('Countdown copied. Paste it into the group chat.');
+    await shareOrCopy({ title: 'Last Track countdown', text: countdownText(ui.state) }, 'Countdown copied. Paste it into the group chat.');
+  },
+  async shareInvite() {
+    const url = shareUrl(ui.state.code);
+    await shareOrCopy({ title: 'Join Last Track', text: `Join our Last Track game! Pick your songs here. Code: ${ui.state.code}`, url },
+      'Invite copied. Paste it into the group chat.');
+  },
+  async openPast(id) { ui.pastId = id; },
+  async closePast() { ui.pastId = null; },
+  async sharePast() {
+    const x = loadPast().find((p) => p.room_id === ui.pastId);
+    if (x) await shareOrCopy({ title: 'Last Track countdown', text: countdownText(x, x.saved_at) }, 'Countdown copied. Paste it into the group chat.');
+  },
+  async deletePast() {
+    if (!confirm('Delete this saved countdown from this device?')) return;
+    savePast(loadPast().filter((p) => p.room_id !== ui.pastId));
+    ui.pastId = null;
   },
   async askPeek() { ui.confirmPeek = true; },
   async noPeek() { ui.confirmPeek = false; },

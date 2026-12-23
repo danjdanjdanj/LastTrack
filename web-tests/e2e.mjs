@@ -148,6 +148,14 @@ try {
   const lobbyText = await host.textContent('#players');
   for (const s of ['Danya', '3/3', 'Tim', 'Ava', '2/3', 'Sam', '0/3']) assert.ok(lobbyText.includes(s), `lobby shows ${s}`);
   assert.equal(await host.isDisabled('#go'), false, 'GO is always live once 2+ players are in');
+  // Invite: QR code of the join link, and a share button that copies link and code here.
+  assert.ok(await host.$('.invite .qr svg'), 'QR code shown');
+  await host.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: base });
+  await host.evaluate(() => { delete Navigator.prototype.share; });
+  await host.click('[data-action=shareInvite]');
+  await host.waitForSelector('#toast:not([hidden])');
+  const invite = await host.evaluate(() => navigator.clipboard.readText());
+  assert.ok(invite.includes(code) && invite.includes(`index.html?code=${code}`), 'invite has code and link');
   await shot(host, '1-host-lobby');
 
   // Duplicate: Sam tries Tim's song and gets the neutral message.
@@ -300,7 +308,7 @@ try {
   await players[0].click('[data-action=share]');
   await players[0].waitForSelector('#toast:not([hidden])');
   const shared = await players[0].evaluate(() => navigator.clipboard.readText());
-  assert.ok(shared.startsWith(`Last Track countdown. Winner: ${winner}`), 'share text names the winner');
+  assert.match(shared, new RegExp(`^Last Track countdown, \\d{1,2} \\w{3} \\d{4}\\. Winner: ${winner}`), 'share text has the date and winner');
   assert.ok(shared.includes(`#12 ${queue[0].title}`) && shared.includes(`#1 ${queue[11].title}`), 'share text is the countdown');
   assert.ok(shared.includes(`(${queue[11].owner})`), 'share text names who picked');
 
@@ -309,6 +317,17 @@ try {
     const afterLock = blob.slice(blob.indexOf('"status":"playing"'));
     assert.ok(!/"submitted_count":\s*\d/.test(afterLock), 'no per-player counts during play');
   }
+
+  // Past countdowns: saved on the device, newest first, reopened from the start screen.
+  await players[1].click('[data-action=leave]');
+  await players[1].waitForSelector('#past [data-action=openPast]');
+  assert.match(await players[1].textContent('#past'), new RegExp(`Winner: ${winner} · 12 songs`));
+  await players[1].click('#past [data-action=openPast]');
+  await players[1].waitForFunction(() => document.querySelectorAll('.list li').length === 12);
+  assert.ok((await players[1].textContent('.list')).includes(queue[11].title));
+  await shot(players[1], '6b-player-past');
+  await players[1].click('[data-action=closePast]');
+  await players[1].waitForSelector('#joinForm');
 
   // Rematch: host starts, players get a join button.
   await host.click('[data-action=rematch]');
