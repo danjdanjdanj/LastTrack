@@ -81,7 +81,7 @@ test('full game never exposes unplayed nominations, owners, order or per-player 
   const TOP = ['room_id', 'code', 'status', 'phase', 'song_quota', 'categories', 'storefront', 'host_participant_id',
     'players', 'total_tracks', 'remaining_count', 'remaining_ms', 'remaining_is_estimate',
     'now_playing', 'last_reveal', 'history', 'winner', 'rematch_code', 'revision'].sort();
-  const PLAYER = ['id', 'nickname', 'is_host', 'submitted_count', 'complete', 'played_count', 'status'].sort();
+  const PLAYER = ['id', 'nickname', 'is_host', 'is_guest', 'submitted_count', 'complete', 'played_count', 'status'].sort();
   const NOW = ['position', 'song_id', 'title', 'artist', 'artwork_url', 'duration_ms', 'elapsed_ms', 'is_running', 'as_of'].sort();
 
   async function checkAll(currentSongId) {

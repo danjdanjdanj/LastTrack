@@ -52,6 +52,8 @@
 
 **Website host playback (Boxing Day fallback for the iPhone app):** the host page plays songs in the browser with Apple's MusicKit on the web (`web/player.js`). The host connects Apple Music once (their Apple ID with the subscription). Only the current song is ever queued and Apple's autoplay is off, so nothing plays after a song ends. The reveal happens when the song actually ends; pauses from the lock screen are mirrored to the game clock; a reload offers "Continue playing" from the right point. The developer token comes from `catalog-search` (`action: player-token`), lives 7 days (the host page may be open for days while players pick) and is locked to the website's origin. This relaxes the brief's "no web playback" non-goal, approved for the host page only. Tested with a stand-in for MusicKit (`web-tests/e2e-webplayer.mjs`); real sign-in and audio are tested on a phone.
 
+**Players without a phone:** the host can add a guest by name and pick their songs on the host's device (`host_add_guest`, then the usual nomination RPCs with `p_as`). Guests follow the same rules (quota, duplicates, categories, nothing after GO). The host necessarily sees a guest's songs; nobody else does.
+
 **Countdown:** songs are numbered like a radio countdown. The first song played is #N and the last (the winner's) is Number 1.
 
 **Conventions:**

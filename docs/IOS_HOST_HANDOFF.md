@@ -11,6 +11,7 @@ Only the host uses the app. Players use the website in `web/`. Build the smalles
    - a. Show the game code and a QR code (CoreImage `CIQRCodeGenerator`) for `<WEB_URL>/index.html?code=CODE`.
    - b. Host picks their own songs using MusicKit search (AU storefront), calling `add_nomination` / `remove_nomination` / `my_nominations`, and tags them with `set_nomination_categories` when the game has categories.
    - c. Player list with `submitted_count/song_quota`, for example "Tim 4/5", a tick when `complete` is true (quota met and required categories covered), plus Remove (`remove_participant`).
+   - c2. **Add a player without a phone:** name field → `host_add_guest(p_room_id, p_nickname)`; guests have `is_guest: true`. "Pick songs" next to a guest switches the picker to them: pass `p_as: <guest participant id>` to `my_nominations`, `add_nomination`, `remove_nomination` and `set_nomination_categories`. Show "Picking for Tessa" with "Back to my picks".
    - d. **GO!** enabled once there are at least 2 players. If anyone is not `complete`, show who ("Kev still has 2/5 songs to go" or "still has categories to cover") with buttons "Fuck that guy, let's get started" → `lock_room(p_room_id, p_force: true)` and "Wait for them". Unfinished players sit out (status `sat_out`).
    - e. Before GO, check `MusicSubscription.current.canPlayCatalogContent`. If false, explain that the host needs Apple Music.
 3. **GO:** `lock_room`, then `host_play` → play the returned `song_id` with `ApplicationMusicPlayer` (queue of exactly one song, shuffle off).

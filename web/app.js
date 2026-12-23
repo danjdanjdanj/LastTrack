@@ -65,6 +65,7 @@ const ERRORS = {
   room_full: 'This game is full.',
   search_failed: 'Search is not working right now. Try again.',
   not_a_member: 'You are not in this game.',
+  not_a_guest: 'That player has their own phone, so they pick their own songs.',
   too_many_categories: 'Choose up to 8 categories.',
   invalid_category: 'Keep each category under 80 characters.',
 };
@@ -185,10 +186,24 @@ function applyState(st, force = false) {
   render();
 }
 
+// Host picking for a player they added (no phone). Null = picking for yourself.
+function actingGuest() {
+  if (!ui.actingAs || !ui.state) return null;
+  return ui.state.players.find((p) => p.id === ui.actingAs && p.is_guest) || null;
+}
+async function switchPicker(id) {
+  ui.actingAs = id;
+  ui.mine = [];
+  ui.results = [];
+  ui.viewKey = null; // rebuild the lobby for the new picker
+  await loadMine();
+  window.scrollTo(0, 0);
+}
+
 async function loadMine() {
   if (!ui.roomId) return;
   try {
-    ui.mine = await rpc('my_nominations', { p_room_id: ui.roomId });
+    ui.mine = await rpc('my_nominations', { p_room_id: ui.roomId, p_as: ui.actingAs || null });
   } catch (e) {
     if (e.message === 'not_a_member') { ui.removed = true; }
   }
@@ -316,20 +331,23 @@ function shareUrl(code) {
 views.lobby = {
   shell: () => {
     const st = ui.state;
+    const guest = actingGuest();
     return `
     <p class="brand">Last Track${TEST_HOST ? ' · host' : ''}</p>
+    ${guest ? `<div class="card notice row"><div class="grow"><b>Picking for ${esc(guest.nickname)}</b><br><span class="muted small">Their songs, chosen on your phone.</span></div>
+      <button class="small" data-action="pickForSelf">Back to my picks</button></div>` : ''}
     <div class="row">
-      <div class="grow"><h1>Pick your songs</h1><p class="muted">Game code <b>${esc(st.code)}</b></p></div>
-      <div class="counter" id="myCount" aria-label="Your songs picked"></div>
+      <div class="grow"><h1>${guest ? `Songs for ${esc(guest.nickname)}` : 'Pick your songs'}</h1><p class="muted">Game code <b>${esc(st.code)}</b></p></div>
+      <div class="counter" id="myCount" aria-label="Songs picked"></div>
     </div>
-    ${TEST_HOST ? `<div class="card invite">
+    ${TEST_HOST && !guest ? `<div class="card invite">
       <p class="small muted">Invite players: scan, share the link, or use the code</p>
       <div class="qr" aria-label="QR code to join this game">${qrSvg(shareUrl(st.code))}</div>
       <p class="code center">${esc(st.code)}</p>
       <button class="primary block" data-action="shareInvite">Share invite</button>
       <p class="small ellipsis center"><a id="shareLink" href="${esc(shareUrl(st.code))}" target="_blank" rel="noopener">${esc(shareUrl(st.code))}</a></p>
     </div>` : ''}
-    <p class="muted small">Your picks are secret. Nobody else can see them, not even the host.</p>
+    ${guest ? '' : '<p class="muted small">Your picks are secret. Nobody else can see them, not even the host.</p>'}
     ${st.categories.length ? '<div class="card" id="rules"></div>' : ''}
     <div class="card">
       <label for="search">Search songs</label>
@@ -337,10 +355,16 @@ views.lobby = {
       <p class="muted small">${esc(catalog.label)}</p>
       <ul class="list" id="results"></ul>
     </div>
-    <h2>Your picks</h2>
+    <h2>${guest ? `${esc(guest.nickname)}'s picks` : 'Your picks'}</h2>
     <div class="card"><ul class="list" id="mine"></ul></div>
     <h2>Players</h2>
     <div class="card"><ul class="list" id="players"></ul></div>
+    ${ui.seat.is_host ? `<form id="addGuestForm" class="card" autocomplete="off">
+      <label for="guestName">Add a player without a phone</label>
+      <p class="muted small">You pick their songs for them on this phone.</p>
+      <div class="row"><input id="guestName" type="text" maxlength="20" placeholder="e.g. Tessa" class="grow" required>
+      <button class="small" type="submit">Add</button></div>
+    </form>` : ''}
     ${ui.seat.is_host ? '<div id="musicConnect"></div><button id="go" class="primary block go" data-action="go">GO!</button><div id="startWarn"></div><p id="goHint" class="muted small center"></p><div id="cancelArea"></div>' : '<p id="waitHint" class="muted center"></p>'}`;
   },
   update: () => {
@@ -388,8 +412,9 @@ views.lobby = {
       const done = p.complete;
       const needsTags = !done && p.submitted_count >= quota;
       return `<li class="row">
-        <div class="grow"><b>${esc(p.nickname)}</b>${p.is_host ? ' <span class="muted small">host</span>' : ''}${needsTags ? '<br><span class="muted small">categories not covered yet</span>' : ''}</div>
+        <div class="grow"><b>${esc(p.nickname)}</b>${p.is_host ? ' <span class="muted small">host</span>' : ''}${p.is_guest ? ' <span class="muted small">added by host</span>' : ''}${needsTags ? '<br><span class="muted small">categories not covered yet</span>' : ''}</div>
         <span class="pill ${done ? 'ok' : ''}">${p.submitted_count}/${quota}${done ? ' ✓' : ''}</span>
+        ${ui.seat.is_host && p.is_guest && ui.actingAs !== p.id ? `<button class="small" data-action="pickFor" data-id="${esc(p.id)}">Pick songs</button>` : ''}
         ${ui.seat.is_host && !p.is_host ? `<button class="small" data-action="kick" data-id="${esc(p.id)}" aria-label="Remove ${esc(p.nickname)}">Remove</button>` : ''}
       </li>`;
     }).join('');
@@ -663,6 +688,12 @@ function cancelArea() {
 }
 
 function render() {
+  // Stop picking for a guest once the game starts or the guest is removed.
+  if (ui.actingAs && ui.state && (ui.state.status !== 'lobby' || !ui.state.players.some((p) => p.id === ui.actingAs))) {
+    ui.actingAs = null;
+    ui.viewKey = null;
+    if (ui.state.status === 'lobby') loadMine();
+  }
   let key;
   if (ui.pastId) key = 'past';
   else if (ui.removed) key = 'removed';
@@ -836,7 +867,7 @@ const actions = {
     if (!m) return;
     const set = new Set(m.category_ids || []);
     if (set.has(data.cat)) set.delete(data.cat); else set.add(data.cat);
-    await rpc('set_nomination_categories', { p_room_id: ui.roomId, p_nomination_id: id, p_category_ids: [...set] });
+    await rpc('set_nomination_categories', { p_room_id: ui.roomId, p_nomination_id: id, p_category_ids: [...set], p_as: ui.actingAs || null });
     await loadMine();
   },
   async addCustomCat() {
@@ -853,7 +884,7 @@ const actions = {
     if (!s) return;
     const res = await rpc('add_nomination', {
       p_room_id: ui.roomId, p_song_id: s.id, p_title: s.title, p_artist: s.artist,
-      p_duration_ms: s.durationMs, p_artwork_url: s.artworkUrl,
+      p_duration_ms: s.durationMs, p_artwork_url: s.artworkUrl, p_as: ui.actingAs || null,
     });
     if (!res.ok) {
       if (res.error === 'already_selected') ui.taken.add(s.id);
@@ -866,7 +897,7 @@ const actions = {
     await loadMine();
   },
   async remove(id) {
-    await rpc('remove_nomination', { p_room_id: ui.roomId, p_nomination_id: id });
+    await rpc('remove_nomination', { p_room_id: ui.roomId, p_nomination_id: id, p_as: ui.actingAs || null });
     await loadMine();
   },
   async kick(id) {
@@ -889,6 +920,8 @@ const actions = {
       'Invite copied. Paste it into the group chat.');
   },
   async openPast(id) { ui.pastId = id; },
+  async pickFor(id) { await switchPicker(id); },
+  async pickForSelf() { await switchPicker(null); },
   async closePast() { ui.pastId = null; },
   async sharePast() {
     const x = loadPast().find((p) => p.room_id === ui.pastId);
@@ -999,7 +1032,15 @@ app.addEventListener('keydown', (e) => {
 
 app.addEventListener('submit', (e) => {
   e.preventDefault();
-  if (e.target.id === 'joinForm') {
+  if (e.target.id === 'addGuestForm') {
+    const nick = $('guestName').value.trim();
+    withBusy(async () => {
+      const g = await rpc('host_add_guest', { p_room_id: ui.roomId, p_nickname: nick });
+      await refresh();
+      await switchPicker(g.participant_id);
+      toast(`${g.nickname} added. Pick their songs now.`);
+    });
+  } else if (e.target.id === 'joinForm') {
     const code = $('code').value.trim().toUpperCase();
     const nick = $('nick').value.trim();
     withBusy(async () => {
