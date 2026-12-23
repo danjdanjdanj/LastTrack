@@ -20,6 +20,7 @@ Only the host uses the app. Players use the website in `web/`. Build the smalles
 4. **Skip song (playing, paused or failed):** confirm "Skip this song?", stop playback, `host_skip_track(p_room_id, p_position)`; history shows `outcome: "skipped"`.
 4. **Auto-play:** start the next song (`host_play`) the moment each one ends, in every mode; show "Before this: …" on the now-playing card. A "Play songs back to back" toggle turns it off.
 4. **Restart song:** confirm, `host_restart_track(p_room_id, p_position)`, then play the same song from 0:00.
+4. **Rejoin requests (lobby and playing):** show each entry in `rejoin_requests` as "<name> wants to rejoin" with Let them in / No → `host_answer_rejoin(p_room_id, p_request_id, p_allow)`; keep it visible wherever the host has scrolled.
 4. **Cancel game (lobby and playing):** a small "Cancel game" button. Confirmation reads "Are you REALLY sure you want to cancel the awesomeness?"; the host must type `yes` (any case) before the red "Cancel the game" button enables; "No, keep playing" backs out. Calls `host_cancel_game(p_room_id)`, stops playback, then shows "Game cancelled" (room `status` = `cancelled`).
 4. **Playing:** same dashboard as the website, numbered as a countdown (first song #N, last song Number 1); revealed songs show their categories.
    - a. On natural end of track, call `host_complete_track(position)`, then show the reveal.

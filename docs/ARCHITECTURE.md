@@ -62,6 +62,8 @@
 
 **Restart song (host):** `host_restart_track` puts the current song back to 0:00 and plays it again; nothing is revealed or reordered.
 
+**Rejoin (host-approved):** if a player's phone no longer knows their seat, joining shows "This game has started / That name is taken… tap your name". The host sees "<name> wants to rejoin: Let them in / No" pinned on screen; allowing moves the seat to the new session (`rejoin_candidates`, `request_rejoin`, `rejoin_status`, `host_answer_rejoin`). Host approval is required because a seat exposes that player's private picks.
+
 **Countdown:** songs are numbered like a radio countdown. The first song played is #N and the last (the winner's) is Number 1.
 
 **Conventions:**

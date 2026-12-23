@@ -78,7 +78,7 @@ test('full game never exposes unplayed nominations, owners, order or per-player 
   const ownerOf = new Map();
   for (const p of players) for (const s of p.songs) ownerOf.set(s.p_song_id, p.seat.participant_id);
 
-  const TOP = ['room_id', 'code', 'status', 'phase', 'song_quota', 'reveal_at', 'categories', 'storefront', 'host_participant_id',
+  const TOP = ['room_id', 'code', 'status', 'phase', 'song_quota', 'reveal_at', 'rejoin_requests', 'categories', 'storefront', 'host_participant_id',
     'players', 'total_tracks', 'remaining_count', 'remaining_ms', 'remaining_is_estimate',
     'now_playing', 'last_reveal', 'history', 'winner', 'rematch_code', 'revision'].sort();
   const PLAYER = ['id', 'nickname', 'is_host', 'is_guest', 'submitted_count', 'complete', 'played_count', 'status'].sort();

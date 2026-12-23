@@ -73,6 +73,8 @@ const ERRORS = {
   not_a_guest: 'That player has their own phone, so they pick their own songs.',
   too_many_categories: 'Choose up to 8 categories.',
   invalid_category: 'Keep each category under 80 characters.',
+  already_in_game: "You're already in this game on this phone.",
+  game_over: 'That game has finished.',
 };
 const friendly = (e) => ERRORS[e?.message] || ERRORS[e] || 'Something went wrong. Try again.';
 
@@ -223,6 +225,27 @@ async function switchPicker(id) {
   window.scrollTo(0, 0);
 }
 
+async function pollRejoin() {
+  const r = ui.rejoin;
+  if (!r?.waiting) return;
+  try {
+    const st = await rpc('rejoin_status', { p_room_id: r.waiting });
+    if (ui.rejoin !== r) return;
+    if (st.status === 'approved') {
+      ui.rejoin = null;
+      await enterRoom({ ...st, nickname: r.waitingName });
+      toast(`You're back in, ${r.waitingName}!`);
+      return;
+    }
+    if (st.status === 'declined') {
+      Object.assign(r, { waiting: null, declined: true });
+      render();
+      return;
+    }
+  } catch { /* network blip: keep trying */ }
+  setTimeout(pollRejoin, 2000);
+}
+
 async function loadMine() {
   if (!ui.roomId) return;
   try {
@@ -327,6 +350,25 @@ views.cancelled = {
   },
 };
 
+views.rejoin = {
+  shell: () => {
+    const r = ui.rejoin;
+    if (r.waiting) {
+      return `<p class="brand">LastTrack</p>
+        <div class="card center"><h1>Asking the host…</h1>
+        <p class="muted">Waiting for the host to let you back in as <b>${esc(r.waitingName)}</b>. Keep this page open.</p></div>
+        <button class="block" data-action="rejoinCancel">Cancel</button>`;
+    }
+    return `<p class="brand">LastTrack</p>
+      <h1>${r.started ? 'This game has started' : 'That name is taken'}</h1>
+      <p class="muted">${r.declined ? '<b>The host said no.</b> ' : ''}Already playing on another phone or browser? Tap your name and the host will let you back in.</p>
+      <div class="card"><ul class="list">${r.names.map((n) => `<li><button class="rowbtn" data-action="rejoinAs" data-id="${esc(n.participant_id)}">
+        <span class="grow"><b>${esc(n.nickname)}</b></span><span class="muted">›</span></button></li>`).join('')}</ul></div>
+      ${r.started ? '' : '<p class="muted small">New player? Go back and pick a different name.</p>'}
+      <button class="block" data-action="rejoinCancel">Back</button>`;
+  },
+};
+
 views.loading = { shell: () => '<p class="muted center">Connecting…</p>' };
 
 views.removed = {
@@ -367,6 +409,7 @@ views.lobby = {
     return `
     <div class="row"><p class="brand grow">LastTrack${TEST_HOST ? ' · host' : ''}</p>
       <button class="link" data-action="openGuide" data-kind="${ui.seat.is_host ? 'host' : 'player'}">How to play</button></div>
+    <div id="rejoinArea"></div>
     ${guest ? `<div class="card notice row"><div class="grow"><b>Picking for ${esc(guest.nickname)}</b><br><span class="muted small">Their songs, chosen on your phone.</span></div>
       <button class="small" data-action="pickForSelf">Back to my picks</button></div>` : ''}
     <div class="row">
@@ -540,6 +583,7 @@ views.game = {
     <p class="brand">LastTrack${TEST_HOST ? ' · host' : ''}</p>
     ${ui.state.players.find((p) => p.id === ui.seat.participant_id)?.status === 'sat_out'
       ? '<p class="card muted small center">You sat this one out, so you\'re watching. Finish your picks faster next time!</p>' : ''}
+    <div id="rejoinArea"></div>
     <div id="stage"></div>
     <div id="hostControls"></div>
     <div class="stats">
@@ -754,6 +798,18 @@ async function refreshPeek(pos) {
   } catch (e) { toast(friendly(e)); } finally { ui.peekLoading = false; if (ui.peek) peekArea(); }
 }
 
+// Host: players asking to get back into their seat.
+function rejoinArea() {
+  const el = $('rejoinArea');
+  if (!el) return;
+  const reqs = ui.seat?.is_host ? (ui.state?.rejoin_requests || []) : [];
+  el.innerHTML = reqs.map((q) => `<div class="card warn row">
+      <div class="grow"><b>${esc(q.nickname)}</b> wants to rejoin<br><span class="muted small">Lost their page or changed phone</span></div>
+      <button class="small primary" data-action="allowRejoin" data-id="${esc(q.id)}">Let them in</button>
+      <button class="small" data-action="denyRejoin" data-id="${esc(q.id)}">No</button>
+    </div>`).join('');
+}
+
 function cancelArea() {
   const el = $('cancelArea');
   if (!el || !ui.seat?.is_host) return;
@@ -783,12 +839,15 @@ function render() {
     if (ui.state.status === 'lobby') loadMine();
   }
   let key;
-  if (ui.pastId) key = 'past';
+  if (ui.rejoin) key = 'rejoin';
+  else if (ui.pastId) key = 'past';
   else if (ui.removed) key = 'removed';
   else if (!ui.roomId) key = TEST_HOST ? 'create' : 'join';
   else if (!ui.state) key = 'loading';
   else key = { lobby: 'lobby', playing: 'game', finished: 'result', cancelled: 'cancelled' }[ui.state.status];
-  if (key !== ui.viewKey || (key === 'past' && ui.pastShown !== ui.pastId)) {
+  const rejoinStep = ui.rejoin ? `${ui.rejoin.waiting || ''}${ui.rejoin.declined || ''}` : '';
+  if (key !== ui.viewKey || (key === 'past' && ui.pastShown !== ui.pastId) || (key === 'rejoin' && ui.rejoinShown !== rejoinStep)) {
+    ui.rejoinShown = rejoinStep;
     ui.pastShown = ui.pastId;
     toastEl.hidden = true; // a message from the previous screen no longer applies
     app.innerHTML = views[key].shell();
@@ -798,6 +857,7 @@ function render() {
   views[key].update?.();
   if (key === 'join' || key === 'create') pastArea();
   peekArea();
+  rejoinArea();
   cancelArea();
 }
 
@@ -1053,6 +1113,15 @@ const actions = {
   },
   async openPast(id) { ui.pastId = id; },
   async pickFor(id) { await switchPicker(id); },
+  async rejoinAs(id) {
+    const n = ui.rejoin.names.find((x) => x.participant_id === id);
+    const req = await rpc('request_rejoin', { p_code: ui.rejoin.code, p_participant_id: id });
+    Object.assign(ui.rejoin, { waiting: req.room_id, waitingName: n?.nickname || '', declined: false });
+    pollRejoin();
+  },
+  async rejoinCancel() { ui.rejoin = null; },
+  async allowRejoin(id) { await rpc('host_answer_rejoin', { p_room_id: ui.roomId, p_request_id: id, p_allow: true }); await refresh(); },
+  async denyRejoin(id) { await rpc('host_answer_rejoin', { p_room_id: ui.roomId, p_request_id: id, p_allow: false }); await refresh(); },
   async dismissGuide(_id, data) {
     try { localStorage.setItem(`${GUIDE_KEY}-${data.kind}`, '1'); } catch { /* private mode */ }
     ui.guideOpen = null;
@@ -1207,7 +1276,20 @@ app.addEventListener('submit', (e) => {
     const code = $('code').value.trim().toUpperCase();
     const nick = $('nick').value.trim();
     withBusy(async () => {
-      const seat = await rpc('join_room', { p_code: code, p_nickname: nick });
+      let seat;
+      try {
+        seat = await rpc('join_room', { p_code: code, p_nickname: nick });
+      } catch (e) {
+        // Game already started, or the name is taken: maybe it's them on a new phone/browser.
+        if (e.message === 'game_already_started' || e.message === 'nickname_taken') {
+          const names = await rpc('rejoin_candidates', { p_code: code }).catch(() => []);
+          if (names.length) {
+            ui.rejoin = { code, names, started: e.message === 'game_already_started' };
+            return;
+          }
+        }
+        throw e;
+      }
       store.set('nickname', nick);
       await enterRoom({ ...seat, nickname: nick });
     });

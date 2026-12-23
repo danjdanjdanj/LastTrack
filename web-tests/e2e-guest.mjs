@@ -135,6 +135,26 @@ try {
   assert.equal(tezzaRows.length, 3, "Tezza's 3 songs are in the shuffle");
   for (const t of tezzaPicks) assert.ok(tezzaRows.some((r) => r.endsWith(`|${t}`)), `${t} is Tezza's`);
   assert.match(await host.textContent('#board'), /Tezza\s*0\/3\s*IN/);
+  // Tim loses his page mid-game and opens the link again on a "new phone".
+  const tim2 = await newPage('tim-new-phone');
+  await tim2.goto(`${base}/index.html?code=${code}`);
+  await tim2.fill('#nick', 'Tim');
+  await tim2.click('button[type=submit]');
+  await tim2.waitForFunction(() => document.body.textContent.includes('This game has started'));
+  assert.match(await tim2.textContent('#app'), /Tim/);
+  assert.doesNotMatch(await tim2.textContent('.list'), /Emma|Tezza/, 'host and guests are not offered');
+  await tim2.click('[data-action=rejoinAs]');
+  await tim2.waitForFunction(() => document.body.textContent.includes('Asking the host'));
+  await host.waitForSelector('#rejoinArea [data-action=allowRejoin]');
+  assert.match(await host.textContent('#rejoinArea'), /Tim wants to rejoin/);
+  await host.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  assert.ok(await host.locator('#rejoinArea [data-action=allowRejoin]').isVisible(), 'prompt visible even when scrolled down');
+  if (SHOTS) await host.screenshot({ path: path.join(SHOTS, 'rejoin-host.png') });
+  await host.click('#rejoinArea [data-action=allowRejoin]');
+  await tim2.waitForSelector('#board', { timeout: 10000 });
+  assert.match(await tim2.textContent('#board'), /Tim\s*you/, 'back in his own seat');
+  await host.waitForFunction(() => !document.querySelector('#rejoinArea [data-action=allowRejoin]'));
+
   assert.deepEqual(errors, [], 'no page errors');
   console.log(`GUEST PASS: Tezza added and picked for, code ${code}`);
 } finally {
