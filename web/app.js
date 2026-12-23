@@ -652,8 +652,9 @@ function hostControls(st) {
   // Real songs: the host plays each one in the Apple Music app; this page keeps the game clock.
   const np = st.now_playing;
   const open = REAL_MUSIC && np && ['playing', 'paused', 'failed'].includes(st.phase)
-    ? `<a class="button primary block" href="https://music.apple.com/au/song/${encodeURIComponent(np.song_id)}" target="_blank" rel="noopener">Open in Apple Music</a>
-       <p class="muted small">Start it straight away. Use Pause here if you pause the music. The reveal comes ${REVEAL_GRACE_MS / 1000} seconds after the song's length is up.</p>`
+    ? `<p class="small"><b>The sound plays in the Apple Music app, not on this page.</b></p>
+       <a class="button primary block" href="https://music.apple.com/au/song/${encodeURIComponent(np.song_id)}">Open in Apple Music</a>
+       <p class="muted small">1. Tap the button and press play in Apple Music if it doesn't start. 2. Come back to this page and leave it open. 3. If you pause the music, tap Pause here too. The reveal comes ${REVEAL_GRACE_MS / 1000} seconds after the song's length is up.</p>`
     : '';
   const note = REAL_MUSIC ? 'Host controls · play each song in Apple Music' : 'Host controls (mock playback, no audio)';
   return `<div class="card"><p class="muted small">${note}</p>${open}${inner}</div>`;
