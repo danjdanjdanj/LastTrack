@@ -85,7 +85,7 @@ try {
   await host.fill('#customCat', 'Colour in the title');
   await host.click('[data-action=addCustomCat]');
   await host.waitForFunction(() => document.querySelector('#catRows').textContent.includes('Colour in the title'));
-  assert.equal(await host.isChecked('input[name=revealAt][value=start]'), true, 'reveal as it starts by default');
+  assert.equal(await host.isChecked('input[name=revealAt][value=near_end]'), true, 'reveal 20 s before the end by default');
   await host.check('input[name=revealAt][value=end]');
   await shot(host, '0-host-create');
   await host.click('button[type=submit]');
@@ -248,7 +248,7 @@ try {
     assert.equal((await players[0].textContent('#left')).trim(), String(13 - i), 'tracks left includes current');
     await players[1].waitForFunction((n) => document.querySelector('#stage')?.textContent.includes(`track ${n} of 12`), i);
     const stage = await players[1].textContent('#stage');
-    assert.ok(!stage.includes('picked by'), 'owner hidden while playing');
+    assert.ok(!stage.includes('Picked by') && stage.includes('Whose is it?'), 'owner of the current song hidden while playing');
     assert.ok(!stage.includes('A cover version') && !stage.includes('Colour in the title'), 'categories hidden while playing');
     assert.ok(stage.includes(`#${13 - i}`), 'countdown number shown');
     if (i === 1) { await shot(players[0], '4-player-now-playing'); }
@@ -281,8 +281,8 @@ try {
     if (i < 12) {
       await players[2].waitForFunction((t) => {
         const st = document.querySelector('#stage')?.textContent || '';
-        return st.includes('picked by') && st.includes(t);
-      }, queue[i - 1].title, { timeout: 15000 });
+        return st.includes(`Number ${t[1]} was`) && st.includes(t[0]);
+      }, [queue[i - 1].title, 13 - i], { timeout: 15000 });
       const reveal = await players[2].textContent('#stage');
       assert.ok(reveal.includes(queue[i - 1].owner), `reveal names ${queue[i - 1].owner}`);
       for (const label of tagged.get(queue[i - 1].title) || []) assert.ok(reveal.includes(label), `reveal shows category ${label}`);

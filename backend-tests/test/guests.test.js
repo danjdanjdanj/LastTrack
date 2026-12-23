@@ -6,24 +6,24 @@ after(() => pool.end());
 
 test('host adds a guest and picks their songs; same rules as everyone', async () => {
   const g = await setupLobby(2, 3);
-  const tessa = await g.host.rpc('host_add_guest', { p_room_id: g.roomId, p_nickname: 'Tessa' });
-  assert.ok(tessa.ok);
-  const gid = tessa.participant_id;
+  const tezza = await g.host.rpc('host_add_guest', { p_room_id: g.roomId, p_nickname: 'Tezza' });
+  assert.ok(tezza.ok);
+  const gid = tezza.participant_id;
   let st = await g.players[1].user.state(g.roomId);
   const row = st.players.find((p) => p.id === gid);
-  assert.equal(row.nickname, 'Tessa');
+  assert.equal(row.nickname, 'Tezza');
   assert.equal(row.is_guest, true);
   assert.equal(row.submitted_count, 0);
   assert.equal(st.players.find((p) => p.id === g.players[1].seat.participant_id).is_guest, false);
 
   // Duplicate name refused; non-hosts can't add guests or pick for them.
-  await expectError(g.host.rpc('host_add_guest', { p_room_id: g.roomId, p_nickname: 'tessa' }), 'nickname_taken');
+  await expectError(g.host.rpc('host_add_guest', { p_room_id: g.roomId, p_nickname: 'tezza' }), 'nickname_taken');
   await expectError(g.players[1].user.rpc('host_add_guest', { p_room_id: g.roomId, p_nickname: 'Nan' }), 'host_only');
   await expectError(g.players[1].user.rpc('add_nomination', { p_room_id: g.roomId, ...song(), p_as: gid }), 'host_only');
   // The host can't pick for a real player.
   await expectError(g.host.rpc('add_nomination', { p_room_id: g.roomId, ...song(), p_as: g.players[1].seat.participant_id }), 'not_a_guest');
 
-  // Picking for Tessa: her picks, not the host's; duplicates still blocked.
+  // Picking for Tezza: her picks, not the host's; duplicates still blocked.
   const taken = g.players[1].songs[0];
   assert.equal((await g.host.rpc('add_nomination', { p_room_id: g.roomId, ...taken, p_as: gid })).error, 'already_selected');
   const ids = [];
@@ -36,7 +36,7 @@ test('host adds a guest and picks their songs; same rules as everyone', async ()
   st = await g.host.state(g.roomId);
   assert.equal(st.players.find((p) => p.id === gid).complete, true);
 
-  // GO: Tessa's songs are in the shuffle; she can win like anyone.
+  // GO: Tezza's songs are in the shuffle; she can win like anyone.
   const lock = await g.host.rpc('lock_room', { p_room_id: g.roomId });
   assert.equal(lock.total_tracks, 9);
   await expectError(g.host.rpc('add_nomination', { p_room_id: g.roomId, ...song(), p_as: gid }), 'game_already_started');
@@ -48,7 +48,7 @@ test('host adds a guest and picks their songs; same rules as everyone', async ()
   }
   st = await g.players[1].user.state(g.roomId);
   assert.equal(st.status, 'finished');
-  assert.equal(st.history.filter((h) => h.owner_id === gid).length, 3, "Tessa's songs played and revealed as hers");
+  assert.equal(st.history.filter((h) => h.owner_id === gid).length, 3, "Tezza's songs played and revealed as hers");
   assert.equal(st.players.find((p) => p.id === gid).played_count, 3);
 });
 

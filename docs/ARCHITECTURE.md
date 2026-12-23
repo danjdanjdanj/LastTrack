@@ -54,11 +54,11 @@
 
 **Players without a phone:** the host can add a guest by name and pick their songs on the host's device (`host_add_guest`, then the usual nomination RPCs with `p_as`). Guests follow the same rules (quota, duplicates, categories, nothing after GO). The host necessarily sees a guest's songs; nobody else does.
 
-**Auto-play (website host):** the next song starts straight after each one ends when owners show as songs start; with "when the song ends" games there is a 10-second pause on the reveal ("Next song in 10s", with Play now). On by default; the host can untick "Play songs back to back". This relaxes the brief's "host confirms Play next" rule, at the user's request. Songs are still never skipped: each plays in full and is revealed before the next.
+**Auto-play (website host):** the next song starts the moment the previous one ends, in every mode. The now-playing card shows "Before this: #N title, picked by X" so the last reveal isn't missed. On by default; the host can untick "Play songs back to back". This relaxes the brief's "host confirms Play next" rule, at the user's request. Songs are still never skipped: each plays in full and is revealed before the next.
 
 **Skip song (host):** ends the current song early after a confirm; it is revealed with its owner, counts as played and shows as "skipped" (`host_skip_track`). Relaxes the brief's "no skipping" rule, host only, at the user's request.
 
-**When owners are shown:** chosen per game. "As the song starts" (default, like the paper countdown) adds the current song's owner and categories to `now_playing`; "When the song ends" keeps the original suspense. Songs still to come are private either way. Games created before this change keep "when it ends".
+**When owners are shown:** chosen per game. "20 seconds before it ends" (`near_end`, the default) shows the owner once the host page calls `host_reveal_owner`, which the server only allows within 20 s (plus 3 s grace) of the end; the next song then follows straight on. "As the song starts" (default, like the paper countdown) adds the current song's owner and categories to `now_playing`; "When the song ends" keeps the original suspense. Songs still to come are private either way. Games created before this change keep "when it ends".
 
 **Restart song (host):** `host_restart_track` puts the current song back to 0:00 and plays it again; nothing is revealed or reordered.
 

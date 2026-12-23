@@ -23,7 +23,9 @@ const env = Object.fromEntries(out.split('\n').filter((l) => l.includes('=')).ma
 }));
 const psql = (sql) => execFileSync('psql', [DB, '-At', '-c', sql], { encoding: 'utf8' }).trim();
 
-const cfgJs = `window.LAST_TRACK_CONFIG = ${JSON.stringify({ supabaseUrl: env.API_URL, supabaseAnonKey: env.ANON_KEY, catalog: 'mock', playback: 'musickit', revealHoldMs: 2000, realtime: !process.env.NO_REALTIME, pollMs: process.env.NO_REALTIME ? 700 : 10000 })};`;
+// REVEAL_HOLD=0 runs the real default: the next song starts the moment one ends.
+const HOLD = Number(process.env.REVEAL_HOLD ?? 2000);
+const cfgJs = `window.LAST_TRACK_CONFIG = ${JSON.stringify({ supabaseUrl: env.API_URL, supabaseAnonKey: env.ANON_KEY, catalog: 'mock', playback: 'musickit', revealHoldMs: HOLD, realtime: !process.env.NO_REALTIME, pollMs: process.env.NO_REALTIME ? 700 : 10000 })};`;
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
 const server = await new Promise((resolve) => {
   const s = http.createServer((req, res) => {
@@ -134,8 +136,11 @@ try {
     assert.deepEqual(q, { song: order[i - 1], startPlaying: false }, `queue holds only song ${i}`);
     assert.equal(await host.evaluate(() => window.__mk.autoplay), false, 'Apple autoplay off');
     assert.equal(phase(), 'playing');
-    // Default: who picked it shows as the song starts (Tim's screen).
-    await tim.waitForFunction(() => /Picked by (Emma|Tim)/.test(document.querySelector('#stage')?.textContent || ''));
+    // Default: "whose is it?" until 20 s before the end, then the owner shows (Tim's screen).
+    await tim.waitForFunction(() => /Revealed 20 seconds before the end/.test(document.querySelector('#stage')?.textContent || ''));
+    psql(`update private.queue_entries q set play_accum_ms = n.duration_ms - 15000, resumed_at = now() from private.nominations n where n.id = q.nomination_id and q.room_id='${roomId}' and q.position=${i}; select private.refresh_public_state('${roomId}')`);
+    await tim.waitForFunction(() => /Picked by (Emma|Tim)/.test(document.querySelector('#stage')?.textContent || ''), null, { timeout: 10000 });
+    if (i > 1) assert.match(await tim.textContent('#stage'), /Before this: #\d+ .+, picked by/);
     if (i === 1) {
       // The on-screen timer keeps counting up across the polling refreshes (700 ms here).
       const secs = async () => { const [m, ss] = (await host.textContent('#elapsed')).split(':').map(Number); return m * 60 + ss; };
@@ -196,6 +201,11 @@ try {
     ff(i);
     const playsBefore = await host.evaluate(() => window.__mk.plays);
     await host.evaluate(() => window.__mk.end());
+    if (i < 6 && HOLD === 0) {
+      // No pause: the next song is queued and playing as soon as this one ends.
+      await host.waitForFunction((n) => window.__mk.plays > n, playsBefore, { timeout: 5000 });
+      continue;
+    }
     if (i < 6) {
       await tim.waitForFunction(() => document.body.textContent.includes(' was'), null, { timeout: 15000 });
       await host.waitForSelector('[data-action=play]');

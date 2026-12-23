@@ -24,7 +24,7 @@ const player = WEB_PLAYBACK ? new WebMusicPlayer(sb) : null;
 // Auto-play: after each reveal, wait this long (so everyone sees who picked it), then
 // start the next song without the host tapping. On by default; the host can turn it off.
 // No pause when owners show as the song starts; a short one when the reveal comes at the end.
-const revealHoldMs = (st) => cfg.revealHoldMs ?? (st?.reveal_at === 'end' ? 10000 : 0);
+const revealHoldMs = () => cfg.revealHoldMs ?? 0;
 const autoPlayOn = () => { try { return localStorage.getItem('lt-autoplay') !== '0'; } catch { return true; } };
 
 const app = document.getElementById('app');
@@ -291,7 +291,9 @@ views.create = {
       </div>
       <label>Show who picked each song</label>
       <div class="choice">
-        <label class="opt"><input type="radio" name="revealAt" value="start" checked>
+        <label class="opt"><input type="radio" name="revealAt" value="near_end" checked>
+          <span><b>20 seconds before it ends</b><br><span class="muted small">A bit of suspense, then straight into the next song</span></span></label>
+        <label class="opt"><input type="radio" name="revealAt" value="start">
           <span><b>As the song starts</b><br><span class="muted small">Like a paper countdown</span></span></label>
         <label class="opt"><input type="radio" name="revealAt" value="end">
           <span><b>When the song ends</b><br><span class="muted small">"Whose is it?" suspense while it plays</span></span></label>
@@ -394,7 +396,7 @@ views.lobby = {
     ${ui.seat.is_host ? `<form id="addGuestForm" class="card" autocomplete="off">
       <label for="guestName">Add a player without a phone</label>
       <p class="muted small">You pick their songs for them on this phone.</p>
-      <div class="row"><input id="guestName" type="text" maxlength="20" placeholder="e.g. Tessa" class="grow" required>
+      <div class="row"><input id="guestName" type="text" maxlength="20" placeholder="e.g. Tezza" class="grow" required>
       <button class="small" type="submit">Add</button></div>
     </form>` : ''}
     ${ui.seat.is_host ? '<div id="musicConnect"></div><button id="go" class="primary block go" data-action="go">GO!</button><div id="startWarn"></div><p id="goHint" class="muted small center"></p><div id="cancelArea"></div>' : '<p id="waitHint" class="muted center"></p>'}`;
@@ -577,9 +579,11 @@ views.game = {
           <div class="grow"><div style="font-size:20px;font-weight:750">${esc(np.title)}</div><div class="muted">${esc(np.artist)}</div>
           ${np.owner_nickname
             ? `<p class="nowowner">Picked by <b>${esc(np.owner_nickname)}</b></p>${categoryLine(np)}`
-            : '<p class="muted small">Whose is it? Revealed when it finishes.</p>'}</div></div>
+            : `<p class="muted small">Whose is it? Revealed ${st.reveal_at === 'near_end' ? '20 seconds before the end' : 'when it finishes'}.</p>`}</div></div>
         <div class="progress"><div id="bar"></div></div>
         <div class="times"><span id="elapsed"></span><span>${np.duration_ms ? fmtClock(np.duration_ms) : '–'}</span></div>
+      ${st.history.length ? (() => { const h = st.history[st.history.length - 1];
+          return `<p class="muted small beforethis">Before this: #${countdownNo(h.position, st.total_tracks)} ${esc(h.title)}, picked by <b>${esc(h.owner_nickname)}</b>${h.outcome === 'skipped' ? ' (skipped)' : ''}</p>`; })() : ''}
       </div>`;
     }
     $('stage').innerHTML = stage;
@@ -640,7 +644,8 @@ function guideCard(kind, st) {
     `Search for a song and tap <b>Add</b>. Pick ${quota}.`,
     st.categories.length ? 'Tick the boxes under each song for the categories it covers. Between your songs, cover every required one.' : null,
     'Your picks are secret. You can swap them until the host presses GO.',
-    st.reveal_at === 'end' ? "Then just watch. After each song you'll see who picked it." : 'Then just watch. As each song plays you\'ll see who picked it.',
+    { end: "Then just watch. After each song you'll see who picked it.", start: "Then just watch. As each song plays you'll see who picked it." }[st.reveal_at]
+      || "Then just watch. 20 seconds before each song ends you'll see who picked it.",
     'When all your songs have played, you\'re out. Whoever\'s song plays last wins.',
   ].filter(Boolean);
   return `<div class="card guide" id="guide">
@@ -809,6 +814,7 @@ function tick() {
     $('bar').style.width = np.duration_ms ? `${Math.min(100, (el / np.duration_ms) * 100)}%` : '0%';
   }
   if (TEST_HOST && !WEB_PLAYBACK) mockPlayerTick();
+  revealTick();
   autoPlayTick();
 }
 setInterval(tick, 1000);
@@ -874,6 +880,20 @@ function autoWaitLeft(st) {
   if (ui.autoRevealPos !== pos) { ui.autoRevealPos = pos; ui.autoRevealAt = performance.now(); }
   return Math.max(0, revealHoldMs(st) - (performance.now() - ui.autoRevealAt));
 }
+// "20 seconds before the end": the host page asks the server to show the owner then.
+const REVEAL_BEFORE_END_MS = 20000;
+function revealTick() {
+  const st = ui.state;
+  const np = st?.now_playing;
+  if (!TEST_HOST || !ui.seat?.is_host || st?.reveal_at !== 'near_end' || !np || np.owner_nickname) return;
+  if (st.phase !== 'playing' || ui.revealAsked === np.position) return;
+  if (liveElapsed() < (np.duration_ms || 30000) - REVEAL_BEFORE_END_MS) return;
+  ui.revealAsked = np.position;
+  rpc('host_reveal_owner', { p_room_id: ui.roomId, p_position: np.position })
+    .then(() => refresh())
+    .catch(() => { setTimeout(() => { if (ui.revealAsked === np.position) ui.revealAsked = null; }, 3000); });
+}
+
 function autoPlayTick() {
   const st = ui.state;
   if (!WEB_PLAYBACK || !ui.seat?.is_host || st?.phase !== 'reveal' || !autoPlayOn() || !player.authorized) return;
@@ -909,6 +929,13 @@ if (player) {
     if (!np || ui.mkPosition !== np.position) return;
     try {
       await rpc('host_complete_track', { p_room_id: ui.roomId, p_position: np.position });
+      await refresh();
+      // Straight into the next song (no waiting for the next timer tick).
+      if (autoPlayOn() && !revealHoldMs() && ui.state?.phase === 'reveal' && !ui.autoStarting) {
+        ui.autoStarting = true;
+        try { await playCurrent(); } finally { ui.autoStarting = false; }
+        return;
+      }
     } catch (e) {
       // Usually a 30-second preview: this Apple ID has no Apple Music subscription.
       toast(e.message === 'track_not_finished'
@@ -1196,7 +1223,7 @@ app.addEventListener('submit', (e) => {
       return;
     }
     withBusy(async () => {
-      const seat = await rpc('create_room', { p_nickname: nick, p_song_quota: quota, p_categories: categories, p_reveal_at: form.get('revealAt') || 'start' });
+      const seat = await rpc('create_room', { p_nickname: nick, p_song_quota: quota, p_categories: categories, p_reveal_at: form.get('revealAt') || 'near_end' });
       store.set('nickname', nick);
       await enterRoom({ ...seat, nickname: nick });
     });

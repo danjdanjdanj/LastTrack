@@ -196,3 +196,33 @@ test('reveal as the song starts: owner of the current song only, never songs to 
     await host.rpc('host_complete_track', { p_room_id: roomId, p_position: i });
   }
 });
+
+test('reveal 20 s before the end: owner only after the host asks, and only near the end', async () => {
+  const { roomId, host, players } = await setupLobby(2, 3, { revealAt: 'near_end' });
+  await host.rpc('lock_room', { p_room_id: roomId });
+  const play = await host.rpc('host_play', { p_room_id: roomId });
+  let st = await players[1].user.state(roomId);
+  assert.equal(st.reveal_at, 'near_end');
+  assert.equal(st.now_playing.owner_id, undefined, 'hidden at the start');
+  await expectError(host.rpc('host_reveal_owner', { p_room_id: roomId, p_position: 1 }), 'too_early');
+  await expectError(players[1].user.rpc('host_reveal_owner', { p_room_id: roomId, p_position: 1 }), 'host_only');
+  // 15 s before the end (duration 180 s in the helper songs or set here)
+  await pool.query(`update private.queue_entries q set play_accum_ms = coalesce(n.duration_ms, 30000) - 15000, resumed_at = now()
+                      from private.nominations n where n.id = q.nomination_id and q.room_id = $1 and q.position = 1`, [roomId]);
+  await host.rpc('host_reveal_owner', { p_room_id: roomId, p_position: 1 });
+  st = await players[1].user.state(roomId);
+  assert.ok(st.now_playing.owner_nickname, 'shown near the end');
+  assert.equal(st.now_playing.song_id, play.song_id);
+  // The next song starts hidden again.
+  await fastForward(roomId);
+  await host.rpc('host_complete_track', { p_room_id: roomId, p_position: 1 });
+  await host.rpc('host_play', { p_room_id: roomId });
+  st = await players[1].user.state(roomId);
+  assert.equal(st.now_playing.owner_id, undefined);
+});
+
+test('new games default to revealing 20 s before the end', async () => {
+  const u = newUser();
+  const r = await u.rpc('create_room', { p_nickname: 'H', p_song_quota: 3 });
+  assert.equal((await u.state(r.room_id)).reveal_at, 'near_end');
+});

@@ -81,28 +81,28 @@ try {
   await host.check('#mine > li:nth-child(1) input[data-cat=c1]');
   const emmaPicks = await titles(host);
 
-  // Add Tessa (no phone) and pick her songs on the host's phone.
-  await host.fill('#guestName', 'Tessa');
+  // Add Tezza (no phone) and pick her songs on the host's phone.
+  await host.fill('#guestName', 'Tezza');
   await host.click('#addGuestForm button[type=submit]');
-  await host.waitForFunction(() => document.body.textContent.includes('Picking for Tessa'));
-  assert.equal(await host.locator('#mine > li .art').count(), 0, "Tessa starts with no picks");
+  await host.waitForFunction(() => document.body.textContent.includes('Picking for Tezza'));
+  assert.equal(await host.locator('#mine > li .art').count(), 0, "Tezza starts with no picks");
   assert.equal(await host.$('.invite'), null, 'invite card hidden while picking for a guest');
   await pick(host, 'Vance Joy', 3);
   await host.waitForFunction(() => document.querySelectorAll('#mine > li:nth-child(1) input[data-cat=c1]:not([disabled])').length === 1);
   await host.check('#mine > li:nth-child(1) input[data-cat=c1]');
   await host.waitForFunction(() => document.querySelector('#mine > li:nth-child(1) input[data-cat=c1]').checked && !document.querySelector('#mine > li:nth-child(1) input[data-cat=c1]').disabled);
-  const tessaPicks = await titles(host);
-  assert.equal(tessaPicks.length, 3);
-  await host.waitForFunction(() => /Tessa\s*added by host\s*3\/3 ✓/.test(document.querySelector('#players').textContent));
+  const tezzaPicks = await titles(host);
+  assert.equal(tezzaPicks.length, 3);
+  await host.waitForFunction(() => /Tezza\s*added by host\s*3\/3 ✓/.test(document.querySelector('#players').textContent));
   if (SHOTS) await host.screenshot({ path: path.join(SHOTS, 'guest-1-picking.png'), fullPage: true });
 
   // Back to the host's own picks: unchanged.
   await host.click('[data-action=pickForSelf]');
-  await host.waitForFunction(() => !document.body.textContent.includes('Picking for Tessa') && document.querySelector('.invite'));
+  await host.waitForFunction(() => !document.body.textContent.includes('Picking for Tezza') && document.querySelector('.invite'));
   await host.waitForFunction((n) => document.querySelectorAll('#mine > li .art').length === n, 3);
   assert.deepEqual(await titles(host), emmaPicks, "host's own picks untouched");
 
-  // Tim joins and sees Tessa in the list, marked as added by the host.
+  // Tim joins and sees Tezza in the list, marked as added by the host.
   const tim = await newPage('tim');
   await tim.goto(`${base}/index.html?code=${code}`);
   await tim.fill('#nick', 'Tim');
@@ -113,30 +113,30 @@ try {
   assert.match(timGuide, /Pick 3/);
   assert.match(timGuide, /Tick the boxes/, 'mentions categories when the game has them');
   if (SHOTS) await tim.screenshot({ path: path.join(SHOTS, 'guide-player.png') });
-  await tim.waitForFunction(() => /Tessa\s*added by host/.test(document.querySelector('#players').textContent));
+  await tim.waitForFunction(() => /Tezza\s*added by host/.test(document.querySelector('#players').textContent));
   assert.equal(await tim.$('[data-action=pickFor]'), null, 'players cannot pick for guests');
   await pick(tim, 'Thelma Plum', 3);
   await tim.check('#mine > li:nth-child(1) input[data-cat=c1]');
 
-  // Reopen Tessa's picks from the list: still hers.
+  // Reopen Tezza's picks from the list: still hers.
   await host.click('[data-action=pickFor]');
-  await host.waitForFunction(() => document.body.textContent.includes('Picking for Tessa'));
+  await host.waitForFunction(() => document.body.textContent.includes('Picking for Tezza'));
   await host.waitForFunction((n) => document.querySelectorAll('#mine > li .art').length === n, 3);
-  assert.deepEqual(await titles(host), tessaPicks);
+  assert.deepEqual(await titles(host), tezzaPicks);
 
-  // GO while picking for Tessa: host drops back to the game, Tessa's songs are in the shuffle.
+  // GO while picking for Tezza: host drops back to the game, Tezza's songs are in the shuffle.
   await host.waitForFunction(() => document.querySelector('#goHint').textContent.includes('Everyone is ready'));
   await host.click('#go');
   await host.waitForSelector('#stage .card');
   const roomId = psql(`select id from private.rooms where code='${code}'`);
   const owners = psql(`select p.nickname || '|' || (p.user_id is null)::text || '|' || n.title from private.queue_entries q join private.nominations n on n.id=q.nomination_id join private.participants p on p.id=n.participant_id where q.room_id='${roomId}' order by q.position`).split('\n');
   assert.equal(owners.length, 9);
-  const tessaRows = owners.filter((o) => o.startsWith('Tessa|'));
-  assert.equal(tessaRows.length, 3, "Tessa's 3 songs are in the shuffle");
-  for (const t of tessaPicks) assert.ok(tessaRows.some((r) => r.endsWith(`|${t}`)), `${t} is Tessa's`);
-  assert.match(await host.textContent('#board'), /Tessa\s*0\/3\s*IN/);
+  const tezzaRows = owners.filter((o) => o.startsWith('Tezza|'));
+  assert.equal(tezzaRows.length, 3, "Tezza's 3 songs are in the shuffle");
+  for (const t of tezzaPicks) assert.ok(tezzaRows.some((r) => r.endsWith(`|${t}`)), `${t} is Tezza's`);
+  assert.match(await host.textContent('#board'), /Tezza\s*0\/3\s*IN/);
   assert.deepEqual(errors, [], 'no page errors');
-  console.log(`GUEST PASS: Tessa added and picked for, code ${code}`);
+  console.log(`GUEST PASS: Tezza added and picked for, code ${code}`);
 } finally {
   await browser.close();
   server.close();
