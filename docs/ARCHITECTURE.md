@@ -56,6 +56,8 @@
 
 **Auto-play (website host):** after each reveal the host page waits 15 seconds ("Next song in 15s", with Play now), then starts the next song itself. On by default; the host can untick "Play songs back to back". This relaxes the brief's "host confirms Play next" rule, at the user's request. Songs are still never skipped: each plays in full and is revealed before the next.
 
+**Skip song (host):** ends the current song early after a confirm; it is revealed with its owner, counts as played and shows as "skipped" (`host_skip_track`). Relaxes the brief's "no skipping" rule, host only, at the user's request.
+
 **Countdown:** songs are numbered like a radio countdown. The first song played is #N and the last (the winner's) is Number 1.
 
 **Conventions:**

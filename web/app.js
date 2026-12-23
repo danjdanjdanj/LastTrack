@@ -498,7 +498,7 @@ function historyItems(list, total) {
   return list.map((h) => `<li class="row">
       ${artwork(h.artwork_url, h.title)}
       <div class="grow">
-        <div class="ellipsis"><b>${esc(h.title)}</b>${h.outcome === 'unplayable' ? ' <span class="muted small">(couldn\'t play)</span>' : ''}</div>
+        <div class="ellipsis"><b>${esc(h.title)}</b>${h.outcome === 'unplayable' ? ' <span class="muted small">(couldn\'t play)</span>' : h.outcome === 'skipped' ? ' <span class="muted small">(skipped)</span>' : ''}</div>
         <div class="muted small ellipsis">${esc(h.artist)} · picked by <b>${esc(h.owner_nickname)}</b></div>
         ${categoryLine(h)}
       </div>
@@ -533,7 +533,7 @@ views.game = {
       const r = st.last_reveal;
       stage = `<div class="card reveal">
         <p class="muted">Number ${countdownNo(r.position, st.total_tracks)} was</p>
-        <p><b>${esc(r.title)}</b> · ${esc(r.artist)}</p>
+        <p><b>${esc(r.title)}</b> · ${esc(r.artist)}${r.outcome === 'skipped' ? ' <span class="muted small">(skipped)</span>' : r.outcome === 'unplayable' ? ' <span class="muted small">(couldn\'t play)</span>' : ''}</p>
         ${categoryLine(r)}
         <p class="muted">picked by</p>
         <p class="who">${esc(r.owner_nickname)}</p>
@@ -643,7 +643,7 @@ views.past = {
 function countdownText(st, date = Date.now()) {
   const lines = st.history.map((h) => {
     const cats = h.categories?.length ? ` [${h.categories.join(', ')}]` : '';
-    const note = h.outcome === 'unplayable' ? ' (unplayable)' : '';
+    const note = h.outcome === 'unplayable' ? ' (unplayable)' : h.outcome === 'skipped' ? ' (skipped)' : '';
     return `#${countdownNo(h.position, st.total_tracks)} ${h.title} - ${h.artist} (${h.owner_nickname})${cats}${note}`;
   });
   const winner = typeof st.winner === 'string' ? st.winner : st.winner?.nickname || '?';
@@ -798,9 +798,9 @@ function hostControls(st) {
   } else if (st.phase === 'reveal') inner = b('play', 'Play next song', 'primary block');
   else if (st.phase === 'playing' && WEB_PLAYBACK && ui.mkPosition !== np?.position) {
     inner = b('play', 'Continue playing', 'primary block'); // e.g. after reloading the page
-  } else if (st.phase === 'playing') inner = `<div class="row">${b('pause', 'Pause')}${b('fail', WEB_PLAYBACK ? 'Song won\'t play' : 'Simulate playback failure', 'small')}</div>`;
-  else if (st.phase === 'paused') inner = b('resume', 'Resume', 'primary block');
-  else if (st.phase === 'failed') inner = `<div class="row">${b('play', 'Retry', 'primary')}${b('unplayable', 'Mark as unplayable')}</div>`;
+  } else if (st.phase === 'playing') inner = `<div class="row">${b('pause', 'Pause')}${b('skip', 'Skip song')}${b('fail', WEB_PLAYBACK ? 'Song won\'t play' : 'Simulate playback failure', 'small')}</div>`;
+  else if (st.phase === 'paused') inner = `${b('resume', 'Resume', 'primary block')}<div class="row" style="margin-top:8px">${b('skip', 'Skip song')}</div>`;
+  else if (st.phase === 'failed') inner = `<div class="row">${b('play', 'Retry', 'primary')}${b('unplayable', 'Mark as unplayable')}${b('skip', 'Skip song')}</div>`;
   const note = WEB_PLAYBACK ? 'Host controls · Apple Music plays here. Keep this page open.' : 'Host controls (mock playback, no audio)';
   const auto = WEB_PLAYBACK ? `<label class="row autotoggle"><input type="checkbox" id="autoPlay" ${autoPlayOn() ? 'checked' : ''}>
       <span>Play songs back to back <span class="muted small">(next one starts ${REVEAL_HOLD_MS / 1000}s after each reveal)</span></span></label>` : '';
@@ -1024,7 +1024,13 @@ Object.assign(actions, {
     toast(ok ? 'Apple Music connected.' : 'Apple Music sign-in was cancelled.');
   },
   async startAudio() { ui.needsTap = false; await player.play(); },
-  async fail() { await rpc('host_report_failure', { p_room_id: ui.roomId, p_position: ui.state.now_playing.position }); await refresh(); },
+  async skip() {
+    if (!confirm('Skip this song? It will be revealed now and count as played.')) return;
+    player?.stop(); // stop the music straight away
+    await rpc('host_skip_track', { p_room_id: ui.roomId, p_position: ui.state.now_playing.position });
+    await refresh();
+  },
+  async fail() { player?.pause(); await rpc('host_report_failure', { p_room_id: ui.roomId, p_position: ui.state.now_playing.position }); await refresh(); },
   async unplayable() {
     if (!confirm('Mark this song as unplayable? It will be revealed and count as played.')) return;
     const pos = ui.state.history.length + 1;

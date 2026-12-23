@@ -54,7 +54,7 @@ const STUB = () => {
     async seekToTime(t) { mk.seek = t; },
     async play() { mk.plays++; this.playbackState = 2; fire('playbackStateDidChange', { state: 2 }); },
     pause() { this.playbackState = 3; fire('playbackStateDidChange', { state: 3 }); },
-    stop() { this.playbackState = 4; },
+    stop() { this.playbackState = 4; mk.lastStopped = true; },
   };
   mk.end = () => { inst.playbackState = 10; fire('playbackStateDidChange', { state: 10 }); };
   mk.outsidePause = () => inst.pause();
@@ -79,6 +79,7 @@ const newPage = async (label, stub) => {
     }));
   }
   const page = await ctx.newPage();
+  page.on('dialog', (d) => d.accept()); // "Skip this song?"
   page.on('pageerror', (e) => errors.push(`${label}: ${e.message}`));
   return page;
 };
@@ -170,6 +171,15 @@ try {
       assert.ok(seek >= 40 && seek < 60, `resumed near 40 s (got ${seek})`);
       // The stub's counters restarted with the reload; carry on counting from here.
       await host.evaluate((n) => { window.__mk.queues = Array(n - 1).fill({}).concat(window.__mk.queues); window.__mk.plays += n - 1; }, i);
+    }
+    if (i === 6) {
+      // Host skips the final song: music stops, it's revealed as skipped, game ends.
+      await host.waitForSelector('[data-action=skip]');
+      await host.click('[data-action=skip]');
+      await tim.waitForSelector('.banner .who', { timeout: 15000 });
+      assert.equal(await host.evaluate(() => window.__mk.lastStopped), true, 'music stopped');
+      assert.match(await tim.textContent('#history'), /\(skipped\)/);
+      break;
     }
     // The song really finishes: reveal for everyone, and nothing else starts playing.
     ff(i);
