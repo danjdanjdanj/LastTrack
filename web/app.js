@@ -491,12 +491,30 @@ function leaderboard(st) {
     return `<li class="row ${p.status === 'out' || p.status === 'sat_out' ? 'isout' : ''}">
       <span class="grow name">${esc(p.nickname)}${me}</span>
       <span class="tally">${count}</span>
-      <span class="pill ${p.status === 'winner' ? 'win' : p.status === 'in' ? 'in' : 'out'}">${tag}</span>
+      <span class="status ${p.status === 'winner' ? 'win' : p.status === 'in' ? 'in' : 'out'}">${tag}</span>
     </li>`;
   }).join('');
 }
 
 const countdownNo = (position, total) => total - position + 1;
+
+// Final standings: winner first, then everyone else in reverse order of going out
+// (a player is out after their last song plays). Players who sat out go last.
+function standings(history, total, players = []) {
+  const last = new Map();
+  for (const h of history) last.set(h.owner_nickname, Math.max(last.get(h.owner_nickname) || 0, h.position));
+  const rows = [...last.entries()].sort((a, b) => b[1] - a[1])
+    .map(([name, pos], i) => ({ name, place: i + 1, note: i === 0 ? 'winner' : `out after #${countdownNo(pos, total)}` }));
+  for (const p of players) if (p.status === 'sat_out') rows.push({ name: p.nickname, place: null, note: 'sat out' });
+  return rows;
+}
+function standingsHtml(rows) {
+  return `<h2>Final standings</h2><div class="card"><ol class="list board standings">${rows.map((r) => `<li class="row ${r.place === 1 ? 'first' : ''}">
+      <span class="place">${r.place ? `${r.place}.` : '–'}</span>
+      <span class="grow name">${esc(r.name)}</span>
+      <span class="status ${r.place === 1 ? 'win' : 'out'}">${esc(r.note)}</span>
+    </li>`).join('')}</ol></div>`;
+}
 function categoryLine(h) {
   return h.categories?.length ? `<div class="small cats">${h.categories.map((c) => `<span class="chip on static">${esc(c)}</span>`).join('')}</div>` : '';
 }
@@ -544,7 +562,7 @@ views.game = {
         ${categoryLine(r)}
         <p class="muted">picked by</p>
         <p class="who">${esc(r.owner_nickname)}</p>
-        <p>${r.owner_eliminated ? `<span class="pill out">${esc(r.owner_nickname)} is OUT</span>` : `<span class="pill in">${esc(r.owner_nickname)} is still IN</span>`}</p>
+        <p class="status ${r.owner_eliminated ? 'out' : 'in'}">${esc(r.owner_nickname)} ${r.owner_eliminated ? 'is OUT' : 'is still IN'}</p>
         <p class="muted small">Waiting for the host to play the next song.</p>
       </div>`;
     } else if (st.phase === 'failed') {
@@ -575,6 +593,7 @@ views.result = {
   shell: () => `
     <p class="brand">Last Track${TEST_HOST ? ' · host' : ''}</p>
     <div id="banner"></div>
+    <div id="standings"></div>
     <button class="block" data-action="share">Share the countdown</button>
     <div id="rematch"></div>
     <h2>The full countdown</h2>
@@ -590,6 +609,7 @@ views.result = {
       ${last ? `<p class="muted">with Number 1: <b>${esc(last.title)}</b> by ${esc(last.artist)}</p>${categoryLine(last)}` : ''}
     </div>`;
     $('history').innerHTML = historyItems(st.history, st.total_tracks);
+    $('standings').innerHTML = standingsHtml(standings(st.history, st.total_tracks, st.players));
     if (st.status === 'finished') rememberCountdown(st);
     if (ui.seat.is_host) {
       $('rematch').innerHTML = '<button class="primary block" data-action="rematch">Play again</button>';
@@ -641,6 +661,7 @@ views.past = {
       <p class="muted">${esc(fmtDate(x.saved_at))} · Last track wins</p>
       <p class="who">${esc(x.winner)}</p>
     </div>
+    ${standingsHtml(standings(x.history, x.total_tracks))}
     <button class="primary block" data-action="sharePast">Share the countdown</button>
     <h2>The full countdown</h2>
     <div class="card"><ul class="list">${historyItems(x.history, x.total_tracks)}</ul></div>
@@ -656,7 +677,9 @@ function countdownText(st, date = Date.now()) {
     return `#${countdownNo(h.position, st.total_tracks)} ${h.title} - ${h.artist} (${h.owner_nickname})${cats}${note}`;
   });
   const winner = typeof st.winner === 'string' ? st.winner : st.winner?.nickname || '?';
-  return [`Last Track countdown, ${fmtDate(date)}. Winner: ${winner}`, '', ...lines].join('\n');
+  const table = standings(st.history, st.total_tracks, st.players || [])
+    .map((r) => `${r.place ? `${r.place}.` : '-'} ${r.name} (${r.note})`);
+  return [`Last Track countdown, ${fmtDate(date)}. Winner: ${winner}`, '', 'Final standings:', ...table, '', 'The countdown:', ...lines].join('\n');
 }
 
 // Host only: peek at what's still to come, after a spoiler warning.

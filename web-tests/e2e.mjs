@@ -304,6 +304,16 @@ try {
   assert.equal(await players[1].locator('#history li').count(), 12);
   await shot(players[0], '6-player-result');
 
+  // Final standings: winner first, then reverse order of going out (last song position).
+  const lastPos = new Map();
+  for (const q of queue) lastPos.set(q.owner, Math.max(lastPos.get(q.owner) || 0, q.pos));
+  const expected = [...lastPos.entries()].sort((a, b) => b[1] - a[1]).map(([n]) => n);
+  const shown = await players[0].$$eval('.standings .name', (els) => els.map((e) => e.textContent));
+  assert.deepEqual(shown, [...expected, 'Kev'], 'standings in reverse order of elimination; sat-out Kev last');
+  assert.match(await players[0].textContent('.standings li:last-child'), /Kev\s*sat out/);
+  assert.match(await players[0].textContent('.standings li:first-child'), /winner/);
+  assert.equal(await players[0].$('.board .pill'), null, 'IN/OUT are text, not pills');
+
   // Share: on desktop Chromium there is no share sheet, so it copies the countdown text.
   await players[0].context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: base });
   await players[0].evaluate(() => { delete Navigator.prototype.share; });
@@ -311,6 +321,7 @@ try {
   await players[0].waitForSelector('#toast:not([hidden])');
   const shared = await players[0].evaluate(() => navigator.clipboard.readText());
   assert.match(shared, new RegExp(`^Last Track countdown, \\d{1,2} \\w{3} \\d{4}\\. Winner: ${winner}`), 'share text has the date and winner');
+  assert.ok(shared.includes(`Final standings:\n1. ${winner} (winner)\n2. ${expected[1]} (out after #`), 'share text has standings');
   assert.ok(shared.includes(`#12 ${queue[0].title}`) && shared.includes(`#1 ${queue[11].title}`), 'share text is the countdown');
   assert.ok(shared.includes(`(${queue[11].owner})`), 'share text names who picked');
 
@@ -325,8 +336,9 @@ try {
   await players[1].waitForSelector('#past [data-action=openPast]');
   assert.match(await players[1].textContent('#past'), new RegExp(`Winner: ${winner} · 12 songs`));
   await players[1].click('#past [data-action=openPast]');
-  await players[1].waitForFunction(() => document.querySelectorAll('.list li').length === 12);
-  assert.ok((await players[1].textContent('.list')).includes(queue[11].title));
+  await players[1].waitForFunction(() => document.querySelectorAll('ul.list li').length === 12);
+  assert.ok((await players[1].textContent('ul.list')).includes(queue[11].title));
+  assert.deepEqual(await players[1].$$eval('.standings .name', (els) => els.map((e) => e.textContent)), expected, 'saved standings too');
   await shot(players[1], '6b-player-past');
   await players[1].click('[data-action=closePast]');
   await players[1].waitForSelector('#joinForm');
