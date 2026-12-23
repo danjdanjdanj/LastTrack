@@ -248,7 +248,7 @@ const views = {};
 
 views.join = {
   shell: () => `
-    <p class="brand">Last Track</p>
+    <p class="brand">LastTrack</p>
     <h1>Join the game</h1>
     <p class="muted">Everyone picks the music. Nobody controls the playlist. Last track wins.</p>
     <form id="joinForm" class="card" autocomplete="off">
@@ -264,7 +264,7 @@ views.join = {
 
 views.create = {
   shell: () => `
-    <p class="brand">Last Track · host</p>
+    <p class="brand">LastTrack · host</p>
     <h1>Host a game</h1>
     <p class="muted small">${WEB_PLAYBACK ? 'Run the game from this page. Songs play here through Apple Music.' : 'Browser test host with mock playback (no audio).'}</p>
     <form id="createForm" class="card" autocomplete="off">
@@ -313,7 +313,7 @@ views.create = {
 
 views.cancelled = {
   shell: () => `
-    <p class="brand">Last Track</p>
+    <p class="brand">LastTrack</p>
     <div class="card center">
       <h1>Game cancelled</h1>
       <p class="muted">${ui.seat.is_host ? 'You cancelled the game.' : 'The host cancelled the game.'}</p>
@@ -329,7 +329,7 @@ views.loading = { shell: () => '<p class="muted center">Connecting…</p>' };
 
 views.removed = {
   shell: () => `
-    <p class="brand">Last Track</p>
+    <p class="brand">LastTrack</p>
     <h1>You're not in this game</h1>
     <p class="muted">You may have been removed by the host.</p>
     <button class="block" data-action="leave">Join another game</button>`,
@@ -363,7 +363,7 @@ views.lobby = {
     const st = ui.state;
     const guest = actingGuest();
     return `
-    <div class="row"><p class="brand grow">Last Track${TEST_HOST ? ' · host' : ''}</p>
+    <div class="row"><p class="brand grow">LastTrack${TEST_HOST ? ' · host' : ''}</p>
       <button class="link" data-action="openGuide" data-kind="${ui.seat.is_host ? 'host' : 'player'}">How to play</button></div>
     ${guest ? `<div class="card notice row"><div class="grow"><b>Picking for ${esc(guest.nickname)}</b><br><span class="muted small">Their songs, chosen on your phone.</span></div>
       <button class="small" data-action="pickForSelf">Back to my picks</button></div>` : ''}
@@ -535,7 +535,7 @@ function historyItems(list, total) {
 
 views.game = {
   shell: () => `
-    <p class="brand">Last Track${TEST_HOST ? ' · host' : ''}</p>
+    <p class="brand">LastTrack${TEST_HOST ? ' · host' : ''}</p>
     ${ui.state.players.find((p) => p.id === ui.seat.participant_id)?.status === 'sat_out'
       ? '<p class="card muted small center">You sat this one out, so you\'re watching. Finish your picks faster next time!</p>' : ''}
     <div id="stage"></div>
@@ -593,7 +593,7 @@ views.game = {
 
 views.result = {
   shell: () => `
-    <p class="brand">Last Track${TEST_HOST ? ' · host' : ''}</p>
+    <p class="brand">LastTrack${TEST_HOST ? ' · host' : ''}</p>
     <div id="banner"></div>
     <div id="standings"></div>
     <button class="block" data-action="share">Share the countdown</button>
@@ -684,7 +684,7 @@ views.past = {
     const x = loadPast().find((p) => p.room_id === ui.pastId);
     if (!x) return '<p class="muted">Not found.</p><button class="block" data-action="closePast">Back</button>';
     return `
-    <p class="brand">Last Track</p>
+    <p class="brand">LastTrack</p>
     <button class="link" data-action="closePast">‹ Back</button>
     <div class="card banner">
       <p class="muted">${esc(fmtDate(x.saved_at))} · Last track wins</p>
@@ -708,7 +708,7 @@ function countdownText(st, date = Date.now()) {
   const winner = typeof st.winner === 'string' ? st.winner : st.winner?.nickname || '?';
   const table = standings(st.history, st.total_tracks, st.players || [])
     .map((r) => `${r.place ? `${r.place}.` : '-'} ${r.name} (${r.note})`);
-  return [`Last Track countdown, ${fmtDate(date)}. Winner: ${winner}`, '', 'Final standings:', ...table, '', 'The countdown:', ...lines].join('\n');
+  return [`LastTrack countdown, ${fmtDate(date)}. Winner: ${winner}`, '', 'Final standings:', ...table, '', 'The countdown:', ...lines].join('\n');
 }
 
 // Host only: peek at what's still to come, after a spoiler warning.
@@ -1017,11 +1017,11 @@ const actions = {
   async goForce() { await startGame(true); },
   async share() {
     // Called straight from the tap (no await before), as the share sheet requires.
-    await shareOrCopy({ title: 'Last Track countdown', text: countdownText(ui.state) }, 'Countdown copied. Paste it into the group chat.');
+    await shareOrCopy({ title: 'LastTrack countdown', text: countdownText(ui.state) }, 'Countdown copied. Paste it into the group chat.');
   },
   async shareInvite() {
     const url = shareUrl(ui.state.code);
-    await shareOrCopy({ title: 'Join Last Track', text: `Join our Last Track game! Pick your songs here. Code: ${ui.state.code}`, url },
+    await shareOrCopy({ title: 'Join LastTrack', text: `Join our LastTrack game! Pick your songs here. Code: ${ui.state.code}`, url },
       'Invite copied. Paste it into the group chat.');
   },
   async openPast(id) { ui.pastId = id; },
@@ -1040,7 +1040,7 @@ const actions = {
   async closePast() { ui.pastId = null; },
   async sharePast() {
     const x = loadPast().find((p) => p.room_id === ui.pastId);
-    if (x) await shareOrCopy({ title: 'Last Track countdown', text: countdownText(x, x.saved_at) }, 'Countdown copied. Paste it into the group chat.');
+    if (x) await shareOrCopy({ title: 'LastTrack countdown', text: countdownText(x, x.saved_at) }, 'Countdown copied. Paste it into the group chat.');
   },
   async deletePast() {
     if (!confirm('Delete this saved countdown from this device?')) return;

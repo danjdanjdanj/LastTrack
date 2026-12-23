@@ -1,4 +1,4 @@
-# Last Track
+# LastTrack
 
 Everyone picks the music. Nobody controls the playlist. Last track wins.
 

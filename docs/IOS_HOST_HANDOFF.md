@@ -1,4 +1,4 @@
-# Brief: build the Last Track iOS host app
+# Brief: build the LastTrack iOS host app
 
 For a Claude Code session running on a Mac with Xcode 16+. Read `docs/ARCHITECTURE.md` first.
 
@@ -29,7 +29,7 @@ Only the host uses the app. Players use the website in `web/`. Build the smalles
    - a. On a playback error, call `host_report_failure` and offer **Retry** (`host_play`) or **Mark unplayable** (`host_mark_unplayable`).
 6. **Recovery:** on relaunch or return to the foreground, re-read state. If the phase is playing or paused, call `host_play` to get the current track and `elapsed_ms`, and resume playback from that point.
 7. **Result:** winner and the full countdown (#N down to Number 1, with owners and categories); **Play again** → `create_rematch`.
-   - a. **Save as playlist:** creates an Apple Music playlist in the host's library named "Last Track countdown, 26 Dec 2026" (today's date, Australian format), songs in play order (#N first, Number 1 last), skipping any marked unplayable. Use MusicKit `MusicLibrary.shared.createPlaylist(name:description:items:)` (iOS 16+); on iOS 15 hide the button. Needs Apple Music authorisation (already granted for playback). Show "Saved to your Apple Music library" on success; if it fails, say so and leave the button to retry.
+   - a. **Save as playlist:** creates an Apple Music playlist in the host's library named "LastTrack countdown, 26 Dec 2026" (today's date, Australian format), songs in play order (#N first, Number 1 last), skipping any marked unplayable. Use MusicKit `MusicLibrary.shared.createPlaylist(name:description:items:)` (iOS 16+); on iOS 15 hide the button. Needs Apple Music authorisation (already granted for playback). Show "Saved to your Apple Music library" on success; if it fails, say so and leave the button to retry.
    - b. **Share the countdown:** share sheet with the same text the website produces (`countdownText` in `web/app.js`).
 
 The server API and JSON shapes are in `supabase/migrations/*.sql`; `web/app.js` is a working reference client for every call, including the test host's mock player.

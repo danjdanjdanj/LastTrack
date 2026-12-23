@@ -320,7 +320,7 @@ try {
   await players[0].click('[data-action=share]');
   await players[0].waitForSelector('#toast:not([hidden])');
   const shared = await players[0].evaluate(() => navigator.clipboard.readText());
-  assert.match(shared, new RegExp(`^Last Track countdown, \\d{1,2} \\w{3} \\d{4}\\. Winner: ${winner}`), 'share text has the date and winner');
+  assert.match(shared, new RegExp(`^LastTrack countdown, \\d{1,2} \\w{3} \\d{4}\\. Winner: ${winner}`), 'share text has the date and winner');
   assert.ok(shared.includes(`Final standings:\n1. ${winner} (winner)\n2. ${expected[1]} (out after #`), 'share text has standings');
   assert.ok(shared.includes(`#12 ${queue[0].title}`) && shared.includes(`#1 ${queue[11].title}`), 'share text is the countdown');
   assert.ok(shared.includes(`(${queue[11].owner})`), 'share text names who picked');

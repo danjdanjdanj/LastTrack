@@ -1,4 +1,4 @@
-# Last Track: architecture and plan
+# LastTrack: architecture and plan
 
 ## 1. Shape of the product
 

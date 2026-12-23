@@ -38,7 +38,7 @@ export class WebMusicPlayer {
       if (error || !data?.token) throw new Error('player_token_failed');
       const configured = await window.MusicKit.configure({
         developerToken: data.token,
-        app: { name: 'Last Track', build: '1.0' },
+        app: { name: 'LastTrack', build: '1.0' },
         storefrontId: data.storefront || 'au',
       });
       this.music = configured || window.MusicKit.getInstance();
