@@ -1,4 +1,5 @@
-// Apple Music catalogue search for the player website (Australian storefront only).
+// Apple Music catalogue search for the player website (Australian storefront only), and
+// a short-lived, origin-locked developer token for the host page's web player.
 //
 // The MusicKit private key never leaves the server. Required function secrets:
 //   APPLE_MUSIC_TEAM_ID      10-character Apple Developer Team ID
@@ -18,7 +19,10 @@ const corsHeaders = {
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 };
 
-let cached: { token: string; exp: number } | null = null;
+// Origins allowed to use the web player token (MusicKit on the web checks this claim).
+const PLAYER_ORIGINS = ['https://danjdanjdanj.github.io'];
+
+const cache: Record<string, { token: string; exp: number }> = {};
 
 function b64url(data: ArrayBuffer | Uint8Array | string): string {
   const bytes = typeof data === 'string' ? new TextEncoder().encode(data) : new Uint8Array(data);
@@ -27,8 +31,10 @@ function b64url(data: ArrayBuffer | Uint8Array | string): string {
   return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
-async function developerToken(): Promise<string> {
+async function developerToken(origins?: string[]): Promise<string> {
   const now = Math.floor(Date.now() / 1000);
+  const ck = origins ? 'player' : 'api';
+  const cached = cache[ck];
   if (cached && cached.exp - 300 > now) return cached.token;
   const teamId = Deno.env.get('APPLE_MUSIC_TEAM_ID');
   const keyId = Deno.env.get('APPLE_MUSIC_KEY_ID');
@@ -38,11 +44,11 @@ async function developerToken(): Promise<string> {
   const der = Uint8Array.from(atob(pem.replace(/-----[^-]+-----/g, '').replace(/\s+/g, '')), (c) => c.charCodeAt(0));
   const key = await crypto.subtle.importKey('pkcs8', der, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
   const exp = now + TOKEN_TTL_S;
-  const unsigned = `${b64url(JSON.stringify({ alg: 'ES256', kid: keyId }))}.${b64url(JSON.stringify({ iss: teamId, iat: now, exp }))}`;
+  const unsigned = `${b64url(JSON.stringify({ alg: 'ES256', kid: keyId }))}.${b64url(JSON.stringify({ iss: teamId, iat: now, exp, ...(origins ? { origin: origins } : {}) }))}`;
   // WebCrypto returns the raw r||s signature, which is what JWS ES256 expects.
   const sig = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, key, new TextEncoder().encode(unsigned));
-  cached = { token: `${unsigned}.${b64url(sig)}`, exp };
-  return cached.token;
+  cache[ck] = { token: `${unsigned}.${b64url(sig)}`, exp };
+  return cache[ck].token;
 }
 
 type AppleSong = {
@@ -63,7 +69,13 @@ Deno.serve(async (req) => {
     new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, 'content-type': 'application/json' } });
 
   try {
-    const { term } = await req.json().catch(() => ({ term: '' }));
+    const { term, action } = await req.json().catch(() => ({ term: '' }));
+    // The host page's web player (MusicKit on the web) needs a developer token in the
+    // browser. This one is short-lived and only valid from the website's own origin;
+    // the private key itself never leaves the server.
+    if (action === 'player-token') {
+      return json({ token: await developerToken(PLAYER_ORIGINS), storefront: STOREFRONT });
+    }
     const q = String(term ?? '').trim().slice(0, 100);
     if (!q) return json({ songs: [] });
 

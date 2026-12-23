@@ -1,13 +1,13 @@
 import { MockCatalog, AppleMusicProxyCatalog } from './catalog.js';
+import { WebMusicPlayer } from './player.js';
 
 // ---------------------------------------------------------------------------
 // Setup
 // ---------------------------------------------------------------------------
 
 const cfg = window.LAST_TRACK_CONFIG;
-const REAL_MUSIC = cfg.catalog === 'apple';
-// Extra time before the reveal, since the host starts the song in Apple Music by hand.
-const REVEAL_GRACE_MS = REAL_MUSIC ? 5000 : 750;
+// Mock playback reveals 750 ms after a song's length is up (tests and offline use).
+const REVEAL_GRACE_MS = 750;
 
 const params = new URLSearchParams(location.search);
 // `?seat=` lets one browser hold several independent player sessions (testing only).
@@ -18,6 +18,9 @@ const sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey, {
   auth: { storageKey: `lt-auth-${TEST_HOST ? 'host-' : ''}${seatKey}`, persistSession: true, autoRefreshToken: true },
 });
 const catalog = cfg.catalog === 'apple' ? new AppleMusicProxyCatalog(sb) : new MockCatalog();
+// Host page with real playback: Apple Music plays in the browser (see player.js).
+const WEB_PLAYBACK = TEST_HOST && cfg.playback === 'musickit';
+const player = WEB_PLAYBACK ? new WebMusicPlayer(sb) : null;
 
 const app = document.getElementById('app');
 const toastEl = document.getElementById('toast');
@@ -312,7 +315,7 @@ views.lobby = {
     <div class="card"><ul class="list" id="mine"></ul></div>
     <h2>Players</h2>
     <div class="card"><ul class="list" id="players"></ul></div>
-    ${ui.seat.is_host ? '<button id="go" class="primary block go" data-action="go">GO!</button><div id="startWarn"></div><p id="goHint" class="muted small center"></p><div id="cancelArea"></div>' : '<p id="waitHint" class="muted center"></p>'}`;
+    ${ui.seat.is_host ? '<div id="musicConnect"></div><button id="go" class="primary block go" data-action="go">GO!</button><div id="startWarn"></div><p id="goHint" class="muted small center"></p><div id="cancelArea"></div>' : '<p id="waitHint" class="muted center"></p>'}`;
   },
   update: () => {
     const st = ui.state;
@@ -370,6 +373,12 @@ views.lobby = {
       const unfinished = st.players.filter((p) => !p.complete);
       const finished = st.players.length - unfinished.length;
       $('go').disabled = st.players.length < 2 || ui.busy;
+      if (WEB_PLAYBACK) {
+        $('musicConnect').innerHTML = player.authorized
+          ? '<p class="muted small center">Apple Music connected. Songs will play on this page.</p>'
+          : `<div class="card"><p class="small"><b>Before you start:</b> connect Apple Music so the songs play on this page. Use the Apple ID with the subscription.</p>
+              <button class="block" data-action="connectMusic" ${ui.busy ? 'disabled' : ''}>Connect Apple Music</button></div>`;
+      }
       $('goHint').textContent = st.players.length < 2 ? 'Waiting for players to join.'
         : unfinished.length ? `Still picking: ${unfinished.map((p) => p.nickname).join(', ')}.` : 'Everyone is ready. Press GO to shuffle and start.';
       if (!unfinished.length) ui.confirmStart = false;
@@ -605,7 +614,7 @@ function tick() {
     $('elapsed').textContent = fmtClock(Math.min(el, np.duration_ms || el));
     $('bar').style.width = np.duration_ms ? `${Math.min(100, (el / np.duration_ms) * 100)}%` : '0%';
   }
-  if (TEST_HOST) mockPlayerTick();
+  if (TEST_HOST && !WEB_PLAYBACK) mockPlayerTick();
 }
 setInterval(tick, 1000);
 
@@ -643,21 +652,74 @@ function wireSearch() {
 
 function hostControls(st) {
   const b = (action, label, cls = '') => `<button class="${cls}" data-action="${action}" ${ui.busy ? 'disabled' : ''}>${label}</button>`;
+  const np = st.now_playing;
   let inner = '';
-  if (st.phase === 'ready') inner = b('play', 'Play first song', 'primary block');
+  if (WEB_PLAYBACK && !player.authorized) {
+    inner = `<p class="small">Sign in to Apple Music to play the songs here. Use the Apple ID with the Apple Music subscription.</p>${b('connectMusic', 'Connect Apple Music', 'primary block')}`;
+  } else if (WEB_PLAYBACK && ui.needsTap && ['playing', 'paused'].includes(st.phase)) {
+    inner = b('startAudio', 'Tap to start the song', 'primary block');
+  } else if (st.phase === 'ready') inner = b('play', 'Play first song', 'primary block');
   else if (st.phase === 'reveal') inner = b('play', 'Play next song', 'primary block');
-  else if (st.phase === 'playing') inner = `<div class="row">${b('pause', 'Pause')}${b('fail', REAL_MUSIC ? 'Song won\'t play' : 'Simulate playback failure', 'small')}</div>`;
+  else if (st.phase === 'playing' && WEB_PLAYBACK && ui.mkPosition !== np?.position) {
+    inner = b('play', 'Continue playing', 'primary block'); // e.g. after reloading the page
+  } else if (st.phase === 'playing') inner = `<div class="row">${b('pause', 'Pause')}${b('fail', WEB_PLAYBACK ? 'Song won\'t play' : 'Simulate playback failure', 'small')}</div>`;
   else if (st.phase === 'paused') inner = b('resume', 'Resume', 'primary block');
   else if (st.phase === 'failed') inner = `<div class="row">${b('play', 'Retry', 'primary')}${b('unplayable', 'Mark as unplayable')}</div>`;
-  // Real songs: the host plays each one in the Apple Music app; this page keeps the game clock.
-  const np = st.now_playing;
-  const open = REAL_MUSIC && np && ['playing', 'paused', 'failed'].includes(st.phase)
-    ? `<p class="small"><b>The sound plays in the Apple Music app, not on this page.</b></p>
-       <a class="button primary block" href="https://music.apple.com/au/song/${encodeURIComponent(np.song_id)}">Open in Apple Music</a>
-       <p class="muted small">1. Tap the button and press play in Apple Music if it doesn't start. 2. Come back to this page and leave it open. 3. If you pause the music, tap Pause here too. The reveal comes ${REVEAL_GRACE_MS / 1000} seconds after the song's length is up.</p>`
-    : '';
-  const note = REAL_MUSIC ? 'Host controls · play each song in Apple Music' : 'Host controls (mock playback, no audio)';
-  return `<div class="card"><p class="muted small">${note}</p>${open}${inner}</div>`;
+  const note = WEB_PLAYBACK ? 'Host controls · Apple Music plays here. Keep this page open.' : 'Host controls (mock playback, no audio)';
+  return `<div class="card"><p class="muted small">${note}</p>${inner}</div>`;
+}
+
+// Web playback: ask the server for the current (or next) song and play exactly that one.
+// host_play also recovers after a reload, returning how far into the song we were.
+async function playCurrent() {
+  if (!player.authorized) await player.connect();
+  const r = await rpc('host_play', { p_room_id: ui.roomId });
+  ui.mkPosition = r.position;
+  try {
+    await player.playSong(r.song_id, r.elapsed_ms || 0, { start: r.phase !== 'paused' });
+  } catch (e) {
+    if (e?.name === 'NotAllowedError') ui.needsTap = true; // browser wants a fresh tap
+    else {
+      await rpc('host_report_failure', { p_room_id: ui.roomId, p_position: r.position }).catch(() => {});
+      toast("Apple Music couldn't play that song.");
+    }
+  }
+  await refresh();
+}
+
+if (player) {
+  player.on('ended', async () => {
+    const np = ui.state?.now_playing;
+    if (!np || ui.mkPosition !== np.position) return;
+    try {
+      await rpc('host_complete_track', { p_room_id: ui.roomId, p_position: np.position });
+    } catch (e) {
+      // Usually a 30-second preview: this Apple ID has no Apple Music subscription.
+      toast(e.message === 'track_not_finished'
+        ? 'Only part of the song played. Check this Apple ID has an Apple Music subscription.'
+        : friendly(e));
+    }
+    await refresh();
+  });
+  // Keep the game clock in step if the music is paused or resumed outside the page
+  // (lock screen, headphones, Control Centre).
+  player.on('state', async (state) => {
+    const st = ui.state;
+    const np = st?.now_playing;
+    if (!np || ui.mkPosition !== np.position) return;
+    const want = state === 'paused';
+    if (want === (st.phase === 'paused') || !['playing', 'paused'].includes(st.phase)) return;
+    await rpc('host_set_paused', { p_room_id: ui.roomId, p_position: np.position, p_paused: want }).catch(() => {});
+    await refresh();
+  });
+  player.on('error', async () => {
+    const np = ui.state?.now_playing;
+    if (!np || ui.mkPosition !== np.position) return;
+    await rpc('host_report_failure', { p_room_id: ui.roomId, p_position: np.position }).catch(() => {});
+    await refresh();
+  });
+  // Warm up (and pick up a sign-in remembered from last time); errors surface on connect/play.
+  player.load().then(() => render()).catch(() => {});
 }
 
 async function mockPlayerTick() {
@@ -763,6 +825,7 @@ const actions = {
   async doCancel() {
     if ($('cancelYes')?.value.trim().toLowerCase() !== 'yes') return;
     ui.confirmCancel = false;
+    player?.stop();
     await rpc('host_cancel_game', { p_room_id: ui.roomId });
     await refresh();
   },
@@ -772,14 +835,30 @@ const actions = {
 async function startGame(force) {
   ui.confirmStart = false;
   await rpc('lock_room', { p_room_id: ui.roomId, p_force: force });
+  if (WEB_PLAYBACK) { await playCurrent(); return; }
   if (TEST_HOST) await rpc('host_play', { p_room_id: ui.roomId });
   await refresh();
 }
 
 Object.assign(actions, {
-  async play() { await rpc('host_play', { p_room_id: ui.roomId }); await refresh(); },
-  async pause() { await rpc('host_set_paused', { p_room_id: ui.roomId, p_position: ui.state.now_playing.position, p_paused: true }); await refresh(); },
-  async resume() { await rpc('host_set_paused', { p_room_id: ui.roomId, p_position: ui.state.now_playing.position, p_paused: false }); await refresh(); },
+  async play() {
+    if (WEB_PLAYBACK) { await playCurrent(); return; }
+    await rpc('host_play', { p_room_id: ui.roomId }); await refresh();
+  },
+  async pause() {
+    player?.pause();
+    await rpc('host_set_paused', { p_room_id: ui.roomId, p_position: ui.state.now_playing.position, p_paused: true }); await refresh();
+  },
+  async resume() {
+    if (WEB_PLAYBACK && ui.mkPosition !== ui.state.now_playing.position) { await playCurrent(); return; }
+    await player?.play();
+    await rpc('host_set_paused', { p_room_id: ui.roomId, p_position: ui.state.now_playing.position, p_paused: false }); await refresh();
+  },
+  async connectMusic() {
+    const ok = await player.connect();
+    toast(ok ? 'Apple Music connected.' : 'Apple Music sign-in was cancelled.');
+  },
+  async startAudio() { ui.needsTap = false; await player.play(); },
   async fail() { await rpc('host_report_failure', { p_room_id: ui.roomId, p_position: ui.state.now_playing.position }); await refresh(); },
   async unplayable() {
     if (!confirm('Mark this song as unplayable? It will be revealed and count as played.')) return;
