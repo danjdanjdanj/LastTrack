@@ -193,3 +193,7 @@ button.danger:not(.link) { background: #c62828; color: #fff; border-color: trans
 /* Link styled as a button (Open in Apple Music) */
 a.button { display: block; text-align: center; text-decoration: none; font-weight: 650; border-radius: 10px; padding: 14px; font-size: 17px; margin: 4px 0 8px; }
 a.button.primary { background: var(--accent); color: var(--accent-text); }
+
+#peekArea { margin-top: 24px; text-align: center; }
+#peekArea h2, #peekArea .card { text-align: left; }
+#peekArea + #cancelArea { margin-top: 8px; }
