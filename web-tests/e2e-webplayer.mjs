@@ -134,6 +134,12 @@ try {
     assert.equal(await host.evaluate(() => window.__mk.autoplay), false, 'Apple autoplay off');
     assert.equal(phase(), 'playing');
     if (i === 1) {
+      // The on-screen timer keeps counting up across the polling refreshes (700 ms here).
+      const secs = async () => { const [m, ss] = (await host.textContent('#elapsed')).split(':').map(Number); return m * 60 + ss; };
+      const t0 = await secs();
+      await host.waitForTimeout(3200);
+      const t1 = await secs();
+      assert.ok(t1 - t0 >= 2 && t1 - t0 <= 5, `timer counts up steadily (${t0}s -> ${t1}s)`);
       if (SHOTS) await host.screenshot({ path: path.join(SHOTS, 'wp-1-playing.png'), fullPage: true });
       // A song that stops too early (a 30-second preview) does not count as played.
       await host.evaluate(() => window.__mk.end());

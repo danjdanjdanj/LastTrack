@@ -116,16 +116,27 @@ function artwork(url, title, big = false) {
 }
 
 // Elapsed time of the current track, advanced locally while it is running.
+// A snapshot fetched some time after it was made (e.g. on page load mid-song) is behind
+// by (now - as_of). Wall clocks on phones are close enough; clamp so a badly wrong
+// device clock can't run the timer past the song.
+function catchup(st) {
+  const np = st.now_playing;
+  if (!np?.is_running || !np.as_of) return 0;
+  const d = Date.now() - Date.parse(np.as_of);
+  const max = np.duration_ms || 600000;
+  return Number.isFinite(d) && d > 0 && d < max ? d : 0;
+}
+
 function liveElapsed() {
   const np = ui.state?.now_playing;
   if (!np) return 0;
-  return np.elapsed_ms + (np.is_running ? performance.now() - ui.receivedAt : 0);
+  return np.elapsed_ms + (np.is_running ? (ui.catchupMs || 0) + performance.now() - ui.receivedAt : 0);
 }
 function liveRemaining() {
   const st = ui.state;
   if (!st) return 0;
   const running = st.now_playing?.is_running;
-  return Math.max(0, st.remaining_ms - (running ? performance.now() - ui.receivedAt : 0));
+  return Math.max(0, st.remaining_ms - (running ? (ui.catchupMs || 0) + performance.now() - ui.receivedAt : 0));
 }
 
 // ---------------------------------------------------------------------------
@@ -179,9 +190,16 @@ async function refresh() {
 
 function applyState(st, force = false) {
   if (st.room_id !== ui.roomId) return;
-  if (!force && ui.state && st.revision < ui.state.revision) return;
+  const same = ui.state && ui.state.room_id === st.room_id;
+  if (!force && same && st.revision < ui.state.revision) return;
+  // Only a new revision moves the clock. Re-fetching the same snapshot (the polling
+  // fallback) must not, or the progress bar jumps back to when the snapshot was made.
+  const fresh = !same || st.revision !== ui.state.revision;
   ui.state = st;
-  ui.receivedAt = performance.now();
+  if (fresh) {
+    ui.receivedAt = performance.now();
+    ui.catchupMs = catchup(st);
+  }
   ui.removed = false;
   render();
 }
