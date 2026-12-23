@@ -106,15 +106,17 @@ try {
   }
 
   async function pick(page, term, count) {
-    await page.fill('#search', term);
-    await page.waitForFunction((t) => {
-      const rows = [...document.querySelectorAll('#results li')];
-      return rows.length > 0 && rows.every((li) => li.textContent.includes(t));
-    }, term);
     for (let i = 0; i < count; i++) {
-      const btn = page.locator('#results button:not([disabled])').first();
-      await btn.click();
-      await page.waitForFunction((n) => document.querySelectorAll('#mine li .art').length >= n, i + 1);
+      const before = await page.locator('#mine > li .art').count();
+      await page.fill('#search', term);
+      await page.waitForFunction((t) => {
+        const rows = [...document.querySelectorAll('#results li')];
+        return rows.length > 0 && rows.every((li) => li.textContent.includes(t));
+      }, term);
+      await page.locator('#results button:not([disabled])').first().click();
+      await page.waitForFunction((n) => document.querySelectorAll('#mine > li .art').length > n, before);
+      // After an add, the search box and results clear, ready for the next search.
+      await page.waitForFunction(() => document.querySelector('#search').value === '' && !document.querySelector('#results li'));
     }
   }
   const mineTitles = async (page) => page.$$eval('#mine > li b', (els) => els.map((e) => e.textContent));

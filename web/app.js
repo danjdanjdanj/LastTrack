@@ -555,6 +555,12 @@ setInterval(tick, 1000);
 function wireSearch() {
   let timer;
   let seq = 0;
+  ui.clearSearch = () => {
+    clearTimeout(timer);
+    seq++; // ignore any search still in flight
+    if ($('search')) $('search').value = '';
+    ui.results = [];
+  };
   $('search').addEventListener('input', (e) => {
     clearTimeout(timer);
     const term = e.target.value;
@@ -641,6 +647,10 @@ const actions = {
     if (!res.ok) {
       if (res.error === 'already_selected') ui.taken.add(s.id);
       toast(friendly(res.error));
+    } else {
+      // Ready for the next search.
+      ui.clearSearch?.();
+      toast(`Added ${s.title}`);
     }
     await loadMine();
   },
